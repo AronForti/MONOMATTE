@@ -6,6 +6,8 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+## [0.1.0] - 2026-12-21
+
 ### Novità
 - Prima versione distribuita su GitHub. Scontorno video in 2 step: **Roto SAM 3** (click `+`/`−`, keyframe, ROI automatica sui dettagli piccoli) e rifinitura dell'alpha con **ViTMatte**, **SDMatte**, **MatAnyone-E**, **MatAnyone 2** o **V-RMBG 3.0**; export ProRes 422 HQ con lo stesso timecode del sorgente e batch di più clip.
 - **Aggiornamenti dall'app**: all'avvio (e ogni 6 ore) MONOMATTE controlla se è uscita una versione nuova e ne mostra le note di rilascio con tre scelte: **Aggiorna e riavvia**, **Più tardi**, **Salta questa versione**.
