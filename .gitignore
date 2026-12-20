@@ -1,0 +1,39 @@
+# Ambiente Python, pesi e codice dei modelli di terze parti (li prepara install.ps1)
+.venv/
+.tools/
+models/
+third_party/
+
+# File di lavoro, impostazioni locali e aggiornamenti
+temp/
+output/
+config.json
+monomatte.log
+install_log.txt
+MANIFEST.json
+_update/
+_backup/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Copie di sicurezza delle modifiche
+*.bak_*
+*.orig
+
+# Collaudi: risultati, log e percorsi dei video di lavoro
+tests/out/
+tests/out_*.log
+tests/out_*.txt
+tests/*.log
+tests/test_media.local.json
+
+# Termini riservati per tools/check_sensitive.py (clienti, nomi, percorsi del PC): restano solo in locale
+tools/sensitive_terms.local.txt
+
+# Strumenti personali e script di modifica una tantum
+tests/tools/
+tests/scrivi_nota_vault.py
+tests/vault_eol_check.py

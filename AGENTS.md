@@ -1,0 +1,69 @@
+# MONOMATTE · regole per chi sviluppa (persone e assistenti AI)
+
+App desktop Windows per lo scontorno video: Gradio 6 + finestra pywebview (WebView2), SAM 3 per maschera e
+tracking, ViTMatte / SDMatte / MatAnyone-E / MatAnyone 2 / V-RMBG 3.0 per l'alpha, export ProRes con ffmpeg/PyAV.
+Si distribuisce ai colleghi tramite le Release di GitHub (`AronForti/MONOMATTE`, repository **pubblico**) con
+aggiornamento dall'app. Manuale: `docs/MANUALE.md`. Rilasci: `docs/RILASCI.md`.
+
+## Lingua
+
+Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in **italiano**.
+
+## Ambiente
+
+- Python del progetto: `.venv\Scripts\python.exe` (3.12, torch 2.8.0+cu128). Avvio: `Avvia_MONOMATTE.bat` o
+  `.venv\Scripts\python.exe app.py`.
+- Questa cartella è una copia di sviluppo (`.git`): l'app non si aggiorna da sola, si aggiorna con git.
+- `third_party\` (cloni git di MatAnyone-E, MatAnyone2, sam3, SDMatte) e `models\` non vanno mai nel repository né
+  nel pacchetto: `install.ps1` scarica il codice dei modelli a commit fissati, i pesi si scaricano dall'app.
+- Media privati dei collaudi: `MONOMATTE_TEST_SUNGLASSES`, `MONOMATTE_TEST_PRORES` o `tests\test_media.local.json`
+  (escluso da git). Mai percorsi o nomi di clienti nel codice, nei test o nei commit.
+
+## Flusso di lavoro con git
+
+1. Dopo ogni modifica verificata: commit su `main` e push (backup su GitHub, non avvisa i colleghi).
+2. Se la modifica si nota usando l'app, aggiungi una riga in `CHANGELOG.md` sotto `## [Non rilasciato]`
+   (`### Novità`, `### Miglioramenti`, `### Correzioni`): frase breve, per i colleghi, cosa cambia per loro.
+3. **Mai** creare tag `v*` né lanciare `tools/release.py` senza che Aron abbia scritto «rilascia» (o un OK esplicito
+   al rilascio). Il tag avvisa subito tutti i colleghi.
+4. Quando le voci in `## [Non rilasciato]` si accumulano (indicativamente una decina, o una correzione importante),
+   proponi un rilascio ad Aron con versione e note.
+5. Al «rilascia»: proponi `patch` (solo correzioni), `minor` (novità) o `major`, mostra le note, e dopo l'OK:
+   `.venv\Scripts\python.exe tools\release.py --bump <parte> --yes --trailer "Co-Authored-By: …"`.
+   Poi verifica con `gh release view vX.Y.Z` che ci siano lo zip e il `.sha256` e dai il link ad Aron.
+6. Prima di ogni push lancia `.venv\Scripts\python.exe tools\check_sensitive.py`: non devono entrare token,
+   credenziali, percorsi personali (`C:\Users\<nome>`), nomi di clienti o media privati. I termini riservati da
+   cercare stanno in `tools\sensitive_terms.local.txt` (solo locale, escluso da git).
+
+## Regole del codice che toccano la distribuzione
+
+- I file del pacchetto sono elencati in `INCLUDE` di `tools/build_release.py`: un nuovo file da distribuire va
+  aggiunto lì (e controllato con `tools\build_release.py --check --allow-missing-notes`).
+- `requirements.txt` ha versioni **fissate**: cambiarne una fa rilanciare `install.ps1` sul PC dei colleghi
+  all'aggiornamento.
+- `tools/apply_update.py` resta **solo libreria standard**. Le app già installate lanciano lo script della versione
+  nuova con gli argomenti del protocollo 1: per cambiarli aumenta `PROTOCOL` / `APPLY_PROTOCOL` mantenendo il
+  supporto ai protocolli precedenti.
+- Percorsi che l'aggiornamento non tocca mai: `.venv`, `models`, `output`, `temp`, `third_party`, `.tools`,
+  `_update`, `_backup`, `config.json`, `monomatte.log` (`PROTECTED_TOP` in `monomatte/updater.py`).
+- `install.ps1` e `Avvia_MONOMATTE.bat`: fine riga CRLF, solo ASCII, compatibili con PowerShell 5.1 anche quando
+  parte da PowerShell 7 (niente `Expand-Archive` / `Get-FileHash`: si usa .NET). `install.ps1` scrive
+  `.venv\.monomatte-ok` solo a installazione completata.
+- ffmpeg/ffprobe: `monomatte/video_io.py` usa prima `.tools\ffmpeg\bin` (versione e SHA-256 fissati in
+  `install.ps1`), poi il PATH. Sui PC dei colleghi di solito non c'è ffmpeg nel PATH.
+
+## Collaudi
+
+| Comando | Quando |
+|---|---|
+| `.venv\Scripts\python.exe tests\test_updater.py` | modifiche ad aggiornamenti, pacchetto, `apply_update.py` |
+| `.venv\Scripts\python.exe tests\test_update_e2e.py` | aggiornamento completo con l'app vera (Edge headless, porte 7894/9234) |
+| `.venv\Scripts\python.exe tests\test_release_script.py` | modifiche a `tools/release.py` |
+| `.venv\Scripts\python.exe tests\check_install_thirdparty.py` | modifiche a `install.ps1` (`--solo-ffmpeg` per la sola parte ffmpeg) |
+| `.venv\Scripts\python.exe tests\test_ffmpeg_lookup.py` | modifiche alla ricerca di ffmpeg in `video_io.py` |
+| `.venv\Scripts\python.exe tests\make_readme_screenshots.py` | rigenera gli screenshot del README dopo cambi all'interfaccia (copia di prova temporanea in `D:\MONOMATTE`; le immagini da riprese di clienti vanno in `tests\out\readme_shots\da_approvare`, in `docs\img` solo con l'OK di Aron) |
+| `.venv\Scripts\python.exe tests\test_check_sensitive.py` | modifiche a `tools/check_sensitive.py` |
+| `.venv\Scripts\python.exe tests\server_smoke.py` | avvio, pagina e chiusura del server |
+
+I collaudi con l'app vera usano Edge headless via CDP e chiudono solo i processi che hanno avviato (per PID).
+Output lunghi: reindirizza su file (`tests\out_*.log`, esclusi da git).

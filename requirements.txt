@@ -1,0 +1,29 @@
+# MONOMATTE - dipendenze Python (PyTorch si installa a parte da install.ps1, indice CUDA 12.8)
+# Versioni fissate a quelle provate: tutti i colleghi installano lo stesso ambiente.
+# Se ne cambi una, l'aggiornamento dall'app rilancia install.ps1 da solo.
+triton-windows==3.4.0.post21
+numpy==2.5.4
+opencv-python==5.1.0.95
+pillow==12.3.0
+hydra-core==1.3.8
+omegaconf==2.3.1
+tqdm==4.70.2
+imageio==2.38.2
+av==19.1.0
+requests==2.34.2
+huggingface_hub==0.36.2
+safetensors==0.8.0
+timm==1.0.32
+ftfy==6.1.1
+regex==2026.12.10
+iopath==0.1.10
+typing_extensions==4.16.0
+einops==0.8.2
+kornia==0.9.2
+pycocotools==2.0.11
+scipy==1.18.1
+transformers==4.57.6
+diffusers==0.35.2
+gradio==6.17.3
+psutil==7.2.2
+pywebview==6.2.1

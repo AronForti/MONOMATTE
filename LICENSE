@@ -1,0 +1,21 @@
+MONOMATTE
+Copyright (c) 2026 Aron Forti. Tutti i diritti riservati.
+
+Il codice è pubblico su GitHub solo per permettere l'installazione e l'aggiornamento automatico del programma.
+L'uso di MONOMATTE è consentito alle persone a cui l'autore lo ha messo a disposizione. Non è concessa nessun'altra
+licenza: senza il permesso scritto dell'autore non è consentito copiare, modificare, ridistribuire o riutilizzare
+il codice, in tutto o in parte.
+
+Il codice di terze parti scaricato da install.ps1 (SAM 3, MatAnyone-E, MatAnyone 2, SDMatte), ffmpeg e i pesi dei
+modelli scaricati dall'app restano soggetti alle rispettive licenze, elencate nel README.
+
+---
+
+Copyright (c) 2026 Aron Forti. All rights reserved.
+
+This repository is public only so that the program can be installed and updated automatically. Use of MONOMATTE is
+permitted to the people the author has made it available to. No other license is granted: copying, modifying,
+redistributing or reusing the code, in whole or in part, requires the author's written permission.
+
+Third-party code downloaded by install.ps1, ffmpeg and the model weights downloaded by the app remain under their
+own licenses, listed in the README.

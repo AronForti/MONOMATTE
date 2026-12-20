@@ -1,0 +1,19 @@
+# Novità di MONOMATTE
+
+Le modifiche che si notano usando MONOMATTE, dalla più recente. Le stesse note compaiono nella finestra
+di aggiornamento dell'app e nella pagina [Releases](https://github.com/AronForti/MONOMATTE/releases).
+Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
+
+## [Non rilasciato]
+
+### Novità
+- Prima versione distribuita su GitHub. Scontorno video in 2 step: **Roto SAM 3** (click `+`/`−`, keyframe, ROI automatica sui dettagli piccoli) e rifinitura dell'alpha con **ViTMatte**, **SDMatte**, **MatAnyone-E**, **MatAnyone 2** o **V-RMBG 3.0**; export ProRes 422 HQ con lo stesso timecode del sorgente e batch di più clip.
+- **Aggiornamenti dall'app**: all'avvio (e ogni 6 ore) MONOMATTE controlla se è uscita una versione nuova e mostra le novità con tre scelte: **Aggiorna e riavvia**, **Più tardi**, **Salta questa versione**.
+- **Aggiorna e riavvia** scarica la versione nuova, ne verifica l'integrità, salva un backup e sostituisce solo il codice: modelli, impostazioni e file esportati restano dove sono.
+- In **⚙ Impostazioni** il riquadro **04 // Aggiornamenti** mostra la versione installata, il pulsante **Controlla ora** e l'interruttore del controllo automatico.
+
+### Miglioramenti
+- Il primo avvio su un PC nuovo prepara tutto da solo: scarica `uv`, Python 3.12, PyTorch, ffmpeg e il codice dei modelli dai repository ufficiali (non servono più git, uv né ffmpeg preinstallati).
+- Se l'installazione del primo avvio si interrompe (rete, spegnimento), il doppio clic successivo su `Avvia_MONOMATTE.bat` la riprende.
+- Le librerie Python hanno versioni fissate: tutti installano lo stesso ambiente, quello provato.
+- La cartella di ComfyUI con i pesi già scaricati si indica in `config.json` (`comfyui_dir`) invece di essere fissa nel codice.

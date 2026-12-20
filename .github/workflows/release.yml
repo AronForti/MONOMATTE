@@ -1,0 +1,32 @@
+# Pubblica la release di MONOMATTE quando arriva un tag vX.Y.Z (lo crea tools/release.py).
+# Costruisce lo zip con il solo codice + MANIFEST.json, ne calcola lo SHA-256 e usa come testo
+# della release la sezione del CHANGELOG di quella versione. Le app dei colleghi la vedono
+# al controllo successivo (all'avvio e ogni 6 ore).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scarica il codice del tag
+        uses: actions/checkout@v7
+
+      - name: Costruisci il pacchetto
+        run: python3 tools/build_release.py --version "${GITHUB_REF_NAME}" --out dist
+
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/MONOMATTE-*.zip dist/MONOMATTE-*.zip.sha256 \
+            --title "MONOMATTE ${GITHUB_REF_NAME}" \
+            --notes-file dist/release_notes.md \
+            --verify-tag

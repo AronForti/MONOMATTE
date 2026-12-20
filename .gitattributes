@@ -1,0 +1,11 @@
+# Testo normalizzato nel repository; .bat e .ps1 sempre con CRLF (cmd.exe e PowerShell 5.1)
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.gif binary
+*.mp4 binary
+*.mov binary
+*.zip binary
