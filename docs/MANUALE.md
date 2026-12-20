@@ -342,6 +342,7 @@ Le clip private usate da alcuni collaudi non sono nel repository: si indicano co
 |---|---|
 | `test_updater.py` | logica degli aggiornamenti senza rete: versioni, pacchetto, download verificato, estrazione sicura, installazione con backup, rollback |
 | `test_update_e2e.py` | aggiornamento completo con l'app vera e un finto GitHub: finestra, download, installazione, riavvio |
+| `check_github_update.py` | dopo ogni release: la stessa prova con la release vera su GitHub, più pacchetto uguale al tag e fine riga di `.bat`/`.ps1` |
 | `check_install_thirdparty.py [--solo-ffmpeg]` | `install.ps1` su un PC nuovo: codice dei modelli identico ai commit fissati, uv portatile, ffmpeg verificato (encoder ProRes e x264) |
 | `test_ffmpeg_lookup.py` | senza ffmpeg nel PATH l'app usa quello in `.tools\ffmpeg`; senza nessun ffmpeg dà un messaggio chiaro |
 | `test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |

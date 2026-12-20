@@ -30,7 +30,8 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
    proponi un rilascio ad Aron con versione e note.
 5. Al «rilascia»: proponi `patch` (solo correzioni), `minor` (novità) o `major`, mostra le note, e dopo l'OK:
    `.venv\Scripts\python.exe tools\release.py --bump <parte> --yes --trailer "Co-Authored-By: …"`.
-   Poi verifica con `gh release view vX.Y.Z` che ci siano lo zip e il `.sha256` e dai il link ad Aron.
+   Poi verifica con `gh release view vX.Y.Z` che ci siano lo zip e il `.sha256`, lancia
+   `.venv\Scripts\python.exe tests\check_github_update.py` (aggiornamento dal GitHub vero) e dai il link ad Aron.
 6. Prima di ogni push lancia `.venv\Scripts\python.exe tools\check_sensitive.py`: non devono entrare token,
    credenziali, percorsi personali (`C:\Users\<nome>`), nomi di clienti o media privati. I termini riservati da
    cercare stanno in `tools\sensitive_terms.local.txt` (solo locale, escluso da git).
@@ -58,6 +59,7 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 |---|---|
 | `.venv\Scripts\python.exe tests\test_updater.py` | modifiche ad aggiornamenti, pacchetto, `apply_update.py` |
 | `.venv\Scripts\python.exe tests\test_update_e2e.py` | aggiornamento completo con l'app vera (Edge headless, porte 7894/9234) |
+| `.venv\Scripts\python.exe tests\check_github_update.py` | dopo ogni release: aggiornamento dal GitHub vero fino al riavvio (stesse porte: non insieme al precedente) |
 | `.venv\Scripts\python.exe tests\test_release_script.py` | modifiche a `tools/release.py` |
 | `.venv\Scripts\python.exe tests\check_install_thirdparty.py` | modifiche a `install.ps1` (`--solo-ffmpeg` per la sola parte ffmpeg) |
 | `.venv\Scripts\python.exe tests\test_ffmpeg_lookup.py` | modifiche alla ricerca di ffmpeg in `video_io.py` |

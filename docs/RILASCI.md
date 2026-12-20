@@ -28,7 +28,8 @@ modifiche ──► CHANGELOG «Non rilasciato» ──► commit + push su main
 1. Lavora come sempre: per ogni modifica Claude fa commit e push e aggiunge le note per i colleghi in
    `## [Non rilasciato]`.
 2. Quando vuoi pubblicare, scrivi **«rilascia»**. Claude ti mostra il numero di versione proposto e le note.
-3. Dopo il tuo OK lancia `tools/release.py`, aspetta che la Release compaia su GitHub e ti dà il link.
+3. Dopo il tuo OK lancia `tools/release.py`, aspetta che la Release compaia su GitHub, prova l'aggiornamento dal
+   GitHub vero (`tests\check_github_update.py`) e ti dà il link.
 
 Claude può proporti un rilascio quando le modifiche si accumulano, ma non pubblica mai senza il tuo OK.
 
@@ -86,6 +87,9 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
 
 - Controlla la pagina [Releases](https://github.com/AronForti/MONOMATTE/releases): ci devono essere lo zip e il file
   `.sha256`. Se mancano, guarda la scheda **Actions** del repository.
+- Prova l'aggiornamento dal GitHub vero: `.venv\Scripts\python.exe tests\check_github_update.py` (circa 2 minuti).
+  Un'installazione finta 0.0.9 deve proporre la release appena uscita, scaricarla, installarla e riaprirsi; lo script
+  controlla anche che lo zip sia stato costruito dal tag e che `.bat` e `.ps1` abbiano il fine riga di Windows.
 - Le app dei colleghi la propongono al prossimo avvio o entro 6 ore (oppure subito con **⚙ → Controlla ora**).
 - Se `requirements.txt` o `install.ps1` sono cambiati, l'aggiornamento rilancia l'installazione dell'ambiente sul PC
   del collega: dura qualche minuto in più.
@@ -108,6 +112,7 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
 |---|---|
 | `tests\test_updater.py` | logica senza rete: versioni, pacchetto, download verificato, installazione, rollback |
 | `tests\test_update_e2e.py` | aggiornamento completo con l'app vera e un finto GitHub, fino al riavvio |
+| `tests\check_github_update.py` | dopo ogni release: l'ultima release pubblicata, scaricata e installata dal GitHub vero |
 | `tests\test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |
 | `tests\check_install_thirdparty.py` | `install.ps1` su un PC nuovo (codice dei modelli, uv e ffmpeg) |
 | `tests\test_ffmpeg_lookup.py` | l'app trova il proprio ffmpeg anche senza ffmpeg nel PATH |
