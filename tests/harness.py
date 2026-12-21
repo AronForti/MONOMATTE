@@ -131,8 +131,10 @@ def package_version(install: Path, version: str, out: Path, notes: str, tweak=No
 
 
 def start_app(install: Path, port: int, log_path: Path, extra_env: dict | None = None) -> subprocess.Popen:
+    # MONOMATTE_NO_MODEL_CLEANUP: la copia installata punta alla cartella modelli di questo PC (config.json di
+    # stage_install) e non deve cancellarne nulla.
     env = dict(os.environ, MONOMATTE_NO_BROWSER="1", MONOMATTE_PORT=str(port), PYTHONUTF8="1",
-               MONOMATTE_PYTHON=str(PY))
+               MONOMATTE_PYTHON=str(PY), MONOMATTE_NO_MODEL_CLEANUP="1")
     env.pop("MONOMATTE_FAKE_VERSION", None)
     env.update(extra_env or {})
     log = open(log_path, "w", encoding="utf-8")
