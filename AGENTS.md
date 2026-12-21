@@ -79,3 +79,7 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 
 I collaudi con l'app vera usano Edge headless via CDP e chiudono solo i processi che hanno avviato (per PID).
 Output lunghi: reindirizza su file (`tests\out_*.log`, esclusi da git).
+
+Prova in app reale: l'installatore lo costruisci sempre tu, Aron non lancia comandi di build. Dopo ogni modifica che
+finisce nel pacchetto: `.venv\Scripts\python.exe tools\build_release.py` (scrive `dist\MONOMATTE.exe`, escluso da
+git), poi nella checklist dai il percorso di `dist\MONOMATTE.exe` da aprire con doppio clic.
