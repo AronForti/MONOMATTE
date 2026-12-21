@@ -9,3 +9,5 @@
 *.mp4 binary
 *.mov binary
 *.zip binary
+*.ico binary
+*.exe binary

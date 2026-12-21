@@ -10,7 +10,7 @@ modifiche ──► CHANGELOG «Non rilasciato» ──► commit + push su main
                                                      │
                                    «rilascia» ──► tools/release.py ──► tag vX.Y.Z
                                                      │
-                       GitHub Actions (.github/workflows/release.yml) ──► Release con zip + note
+                       GitHub Actions (.github/workflows/release.yml) ──► Release con exe + zip + note
                                                      │
                                   app dei colleghi ──► finestra «Nuova versione» ──► Aggiorna e riavvia
 ```
@@ -19,9 +19,16 @@ modifiche ──► CHANGELOG «Non rilasciato» ──► commit + push su main
 - **Ogni modifica che i colleghi notano** aggiunge una riga in `CHANGELOG.md`, sezione `## [Non rilasciato]`.
 - **Un rilascio** parte solo quando lo decidi tu. `tools/release.py` sposta le note sotto la nuova versione, aggiorna
   `monomatte/__init__.py`, esegue i controlli, fa commit e tag `vX.Y.Z` e spinge tutto su GitHub.
-- **GitHub Actions** riceve il tag e costruisce `MONOMATTE-vX.Y.Z.zip`, con solo il codice e `MANIFEST.json` (gli SHA-256
-  di ogni file). Poi calcola `MONOMATTE-vX.Y.Z.zip.sha256` e pubblica la Release, con le note della sezione del
-  CHANGELOG come testo.
+- **GitHub Actions** riceve il tag e, su una macchina Windows (`windows-latest`, serve il `csc.exe` di .NET
+  Framework), lancia `tools/build_release.py`, che costruisce:
+  - `MONOMATTE-vX.Y.Z.zip`, con solo il codice, l'avvio `MONOMATTE.exe` e `MANIFEST.json` (gli SHA-256 di ogni file):
+    è il pacchetto che scaricano gli aggiornamenti dall'app;
+  - `MONOMATTE-vX.Y.Z.zip.sha256`;
+  - `MONOMATTE.exe` (l'installatore: lo stesso exe con dentro lo zip), per chi installa da zero dal link fisso
+    `releases/latest/download/MONOMATTE.exe`.
+
+  Poi pubblica la Release con i tre file e le note della sezione del CHANGELOG come testo. Il checkout usa
+  `core.autocrlf false`: i file del pacchetto restano come nel repository (`install.ps1` con fine riga CRLF).
 
 ## Con Claude (il modo normale)
 
@@ -85,11 +92,12 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
 
 ## Dopo il rilascio
 
-- Controlla la pagina [Releases](https://github.com/AronForti/MONOMATTE/releases): ci devono essere lo zip e il file
-  `.sha256`. Se mancano, guarda la scheda **Actions** del repository.
+- Controlla la pagina [Releases](https://github.com/AronForti/MONOMATTE/releases) (o `gh release view vX.Y.Z`): ci
+  devono essere lo zip, il file `.sha256` e `MONOMATTE.exe`. Se mancano, guarda la scheda **Actions** del repository.
 - Prova l'aggiornamento dal GitHub vero: `.venv\Scripts\python.exe tests\check_github_update.py` (circa 2 minuti).
-  Un'installazione finta 0.0.9 deve proporre la release appena uscita, scaricarla, installarla e riaprirsi; lo script
-  controlla anche che lo zip sia stato costruito dal tag e che `.bat` e `.ps1` abbiano il fine riga di Windows.
+  Un'installazione finta 0.0.9 deve proporre la release appena uscita, scaricarla, installarla e riaprirsi con
+  `MONOMATTE.exe`; lo script controlla anche che lo zip sia stato costruito dal tag, che contenga `MONOMATTE.exe`, che
+  `install.ps1` abbia il fine riga di Windows e che la Release abbia l'asset `MONOMATTE.exe`.
 - Le app dei colleghi la propongono al prossimo avvio o entro 6 ore (oppure subito con **⚙ → Controlla ora**).
 - Se `requirements.txt` o `install.ps1` sono cambiati, l'aggiornamento rilancia l'installazione dell'ambiente sul PC
   del collega: dura qualche minuto in più.
@@ -100,9 +108,9 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
   numero già uscito e non sostituire lo zip di una Release esistente: le app controllano lo SHA-256.
 - **Release da ritirare prima che la installino tutti**: `gh release delete vX.Y.Z --cleanup-tag`, poi pubblica la
   correzione.
-- **Un collega vuole tornare indietro**: in `_backup\` c'è la copia dei file sostituiti (ultime 3 versioni). Si
-  ricopiano a mano nella cartella di MONOMATTE, oppure si estrae lo zip della versione precedente dalla pagina
-  Releases.
+- **Un collega vuole tornare indietro**: in `_backup\` c'è la copia dei file sostituiti (ultime 3 versioni). Con
+  MONOMATTE chiuso si ricopiano a mano nella cartella di MONOMATTE (`%LOCALAPPDATA%\Programs\MONOMATTE`), oppure si
+  estrae lo zip della versione precedente dalla pagina Releases.
 - **Aggiornamento fallito sul PC di un collega**: MONOMATTE ripristina da solo la versione precedente e lo dice al
   riavvio. Il resoconto è in `_update\update_log.txt`.
 
@@ -111,7 +119,9 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
 | Script | Cosa prova |
 |---|---|
 | `tests\test_updater.py` | logica senza rete: versioni, pacchetto, download verificato, installazione, rollback |
-| `tests\test_update_e2e.py` | aggiornamento completo con l'app vera e un finto GitHub, fino al riavvio |
+| `tests\test_update_e2e.py` | aggiornamento completo con l'app vera e un finto GitHub, fino al riavvio con `MONOMATTE.exe` |
+| `tests\test_update_migrazione.py` | una 0.1.0 avviata dal `.bat` passa alla versione corrente con `MONOMATTE.exe`, collegamenti e voce di disinstallazione |
+| `tests\test_launcher.py` | `MONOMATTE.exe`: installazione, collegamenti, avvio, secondo avvio, disinstallazione |
 | `tests\check_github_update.py` | dopo ogni release: l'ultima release pubblicata, scaricata e installata dal GitHub vero |
 | `tests\test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |
 | `tests\check_install_thirdparty.py` | `install.ps1` su un PC nuovo (codice dei modelli, uv e ffmpeg) |

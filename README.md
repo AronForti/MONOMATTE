@@ -13,41 +13,50 @@ gratuiti.
 - **Correzioni con il mouse**: click sinistro aggiunge, destro toglie. Ogni correzione diventa un keyframe e SAM 3 la
   segue lungo il video.
 - **Roto SAM** su tutto il video → `<nome>_sam.mov`.
-- **Alpha rifinito** per capelli e bordi morbidi (ViTMatte, SDMatte, MatAnyone-E, MatAnyone 2, V-RMBG 3.0), con filtro
-  anti-flicker → `<nome>_mask.mov`.
+- **Alpha rifinito** per capelli e bordi morbidi (ViTMatte o MatAnyone-E), con filtro anti-flicker →
+  `<nome>_mask.mov`.
 - **Batch**: più clip o cartelle intere con le stesse impostazioni.
 - **Aggiornamenti dall'app**: quando esce una versione nuova ti avvisa, mostra le novità e si aggiorna con un clic.
 
 ## Requisiti
 
 - Windows 10 o 11 a 64 bit (su Windows 10 serve Microsoft Edge WebView2 Runtime, di solito già presente).
-- Scheda video **NVIDIA** con driver aggiornato (serve CUDA 12.8). Provato su RTX 4060 Ti 16 GB; sul 4K alcuni
-  motori usano fino a ~10 GB di VRAM.
+- Scheda video **NVIDIA** con driver aggiornato (serve CUDA 12.8). Provato su RTX 4060 Ti 16 GB; MatAnyone-E in 4K
+  nativo usa fino a ~9 GB di VRAM.
 - Spazio su disco: circa 8 GB per l'ambiente (Python e PyTorch) più i modelli. SAM 3 (3,4 GB) e ViTMatte (0,4 GB)
-  bastano per iniziare; gli altri sono facoltativi (SDMatte da solo ~15 GB).
+  bastano per iniziare; MatAnyone-E (0,14 GB) è facoltativo.
 - Internet al primo avvio, per l'installazione e i modelli.
 - Un account gratuito su [Hugging Face](https://huggingface.co), per scaricare SAM 3.
 
 ## Installazione
 
-1. Scarica **`MONOMATTE-vX.Y.Z.zip`** dall'[ultima release](https://github.com/AronForti/MONOMATTE/releases/latest)
-   (sezione *Assets*).
-2. Tasto destro sullo zip → **Proprietà** → spunta **Annulla blocco** → **OK**. Così Windows non blocca i file
-   scaricati da internet.
-3. Estrai lo zip in una cartella tua, per esempio `D:\MONOMATTE`. Meglio evitare `C:\Programmi` e le cartelle
-   sincronizzate (OneDrive, Dropbox).
-4. Doppio clic su **`Avvia_MONOMATTE.bat`**. La prima volta installa da solo Python 3.12, PyTorch, ffmpeg e il
-   codice dei modelli: circa 8 GB, da 10 minuti a mezz'ora secondo la connessione. Se si interrompe, rilancia il `.bat` e
-   riprende. Dalla volta dopo parte in pochi secondi.
+1. Scarica **[`MONOMATTE.exe`](https://github.com/AronForti/MONOMATTE/releases/latest/download/MONOMATTE.exe)**
+   (è anche tra gli *Assets* dell'[ultima release](https://github.com/AronForti/MONOMATTE/releases/latest)).
+2. Doppio clic su `MONOMATTE.exe`. Se compare «Windows ha protetto il PC», premi **Ulteriori informazioni** →
+   **Esegui comunque**: il programma non ha una firma digitale a pagamento, per questo Windows lo segnala.
+3. Premi **Installa**. MONOMATTE si installa in `%LOCALAPPDATA%\Programs\MONOMATTE` (non servono permessi di
+   amministratore), crea il collegamento **MONOMATTE** sul Desktop e nel menu Start, poi prepara da solo Python 3.12,
+   PyTorch, ffmpeg e il codice dei modelli, con una finestra di avanzamento: circa 8 GB, da 10 minuti a mezz'ora
+   secondo la connessione. Se si interrompe, premi **Riprova** (o riapri MONOMATTE): riprende da dove si era
+   fermata. Alla fine MONOMATTE si apre da solo.
+4. Dalla volta dopo aprilo dal collegamento **MONOMATTE**: parte in pochi secondi, senza finestre nere. Il file
+   `MONOMATTE.exe` scaricato puoi cancellarlo; se lo riapri, apre l'installazione che hai già.
 5. Nell'app apri **⚙** in alto a destra: incolla il token Hugging Face, premi **Salva**, poi **Download** su SAM 3 e
    sui motori che ti servono. Se in ufficio c'è una cartella condivisa con i modelli, indicala in *Cartella modelli*
    e salti i download.
 
+Per disinstallarlo: **Impostazioni → App → App installate → MONOMATTE → Disinstalla**. Vengono tolti il programma,
+l'ambiente Python e i modelli nella cartella di MONOMATTE; gli export accanto ai video e le anteprime in `output\`
+restano dove sono.
+
+Hai la versione 0.1.0 (cartella estratta dallo zip, con `Avvia_MONOMATTE.bat`)? Aggiorna dall'app come sempre: dopo
+l'aggiornamento la cartella resta dov'è, il `.bat` lascia il posto a `MONOMATTE.exe` e i collegamenti sul Desktop e
+nel menu Start si creano da soli.
+
 ### Token Hugging Face (una volta sola)
 
 1. Crea un account su [huggingface.co](https://huggingface.co) e chiedi l'accesso a
-   [facebook/sam3](https://huggingface.co/facebook/sam3) (e a [briaai/VRMBG-3.0](https://huggingface.co/briaai/VRMBG-3.0)
-   se ti serve V-RMBG).
+   [facebook/sam3](https://huggingface.co/facebook/sam3).
 2. Crea un token di tipo **Read** in [Settings → Access Tokens](https://huggingface.co/settings/tokens).
 3. In MONOMATTE: **⚙** → *Token Hugging Face* → incolla → **Salva**. Resta salvato sul tuo PC, mai nella cartella
    del programma.
@@ -108,7 +117,8 @@ Quando esce una versione nuova MONOMATTE se ne accorge all'avvio (e ogni 6 ore) 
 - Se hai saltato più versioni, la finestra mostra le novità di tutte.
 - In **⚙** → *04 // Aggiornamenti* trovi **Controlla ora** e l'opzione per spegnere il controllo automatico.
 - Per ricevere anche una mail: su GitHub **Watch → Custom → Releases** (serve un account GitHub).
-- A mano: scarica lo zip dell'ultima release ed estrailo sopra la cartella esistente, sovrascrivendo.
+- A mano: chiudi MONOMATTE, scarica lo zip dell'ultima release ed estrailo sopra la cartella di MONOMATTE
+  (`%LOCALAPPDATA%\Programs\MONOMATTE`), sovrascrivendo.
 
 ## Modelli e licenze
 
@@ -116,18 +126,13 @@ Quando esce una versione nuova MONOMATTE se ne accorge all'avvio (e ogni 6 ore) 
 |---|---|---|---|
 | **SAM 3** (Meta) | rilevamento, click e Roto SAM. **Obbligatorio** | ~3,4 GB, accesso su Hugging Face | SAM License: uso commerciale consentito, con restrizioni |
 | **ViTMatte** | rifinitura veloce dalla Roto SAM | ~387 MB | Apache 2.0 |
-| **SDMatte** | rifinitura più fine (capelli, trasparenze), lenta | ~12 GB + 2,6 GB al primo uso | MIT |
 | **MatAnyone-E** | attori e capelli, fino al 4K | ~140 MB | S-Lab 1.0, **non commerciale** |
-| **MatAnyone 2** | attori, a 720p | ~140 MB | S-Lab 1.0, **non commerciale** |
-| **V-RMBG 3.0** (Bria) | scontorno automatico senza maschera | ~850 MB, accesso su Hugging Face | Bria, **non commerciale** |
 
-> ⚠️ MatAnyone-E, MatAnyone 2 e V-RMBG 3.0 si possono usare solo per lavori **non commerciali**: per un lavoro
-> commerciale serve un accordo con i titolari (S-Lab/NTU per MatAnyone, Bria per V-RMBG). Prima di usare un modello
-> su un lavoro commerciale leggi la sua licenza.
+> ⚠️ MatAnyone-E si può usare solo per lavori **non commerciali**: per un lavoro commerciale serve un accordo con
+> S-Lab/NTU. Prima di usare un modello su un lavoro commerciale leggi la sua licenza.
 
 Il codice dei modelli non è incluso in questo repository: l'installazione lo scarica dai repository ufficiali
-([MatAnyone-E](https://github.com/Shuyun-Wang/MatAnyone-E), [MatAnyone 2](https://github.com/pq-yang/MatAnyone2),
-[SAM 3](https://github.com/facebookresearch/sam3), [SDMatte](https://github.com/vivoCameraResearch/SDMatte)) a
+([MatAnyone-E](https://github.com/Shuyun-Wang/MatAnyone-E), [SAM 3](https://github.com/facebookresearch/sam3)) a
 versioni fissate; i pesi si scaricano dall'app. Anche ffmpeg (build ufficiale [gyan.dev](https://www.gyan.dev/ffmpeg/builds/),
 licenza GPL v3) viene scaricato dall'installazione.
 
@@ -136,12 +141,14 @@ licenza GPL v3) viene scaricato dall'installazione.
 | Problema | Cosa fare |
 |---|---|
 | «Modello SAM 3 non scaricato» | **⚙** → token Hugging Face → **Download** su SAM 3 |
-| L'installazione si ferma con un errore | controlla la connessione e rilancia `Avvia_MONOMATTE.bat` |
-| L'installazione si ferma al «Controllo» con un errore su una DLL (es. `c10.dll`, `fbgemm.dll`) | installa [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) e rilancia `Avvia_MONOMATTE.bat` |
+| «Windows ha protetto il PC» al primo doppio clic su `MONOMATTE.exe` | **Ulteriori informazioni** → **Esegui comunque**. Se l'antivirus lo blocca, chiedi ad Aron |
+| L'installazione si ferma con un errore | controlla la connessione e premi **Riprova** (o riapri MONOMATTE); il dettaglio è in **Apri registro** |
+| L'installazione si ferma al «Controllo» con un errore su una DLL (es. `c10.dll`, `fbgemm.dll`) | installa [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) e premi **Riprova** |
+| MONOMATTE non si apre, o si chiude subito con un messaggio | il messaggio propone di aprire il log; i log sono nella cartella di MONOMATTE: `monomatte.log` e `temp\avvio.log` |
 | «ffprobe non trovato» | tasto destro su `install.ps1` nella cartella di MONOMATTE → **Esegui con PowerShell**, poi riapri |
 | Memoria della GPU (VRAM) piena | chiudi Nuke e le altre app che usano la GPU, oppure in *03 // Refine → Avanzate* scegli una risoluzione più bassa (il matte esce comunque a piena risoluzione) |
 | «GitHub ha limitato le richieste» nel controllo aggiornamenti | riprova più tardi: l'app funziona lo stesso |
-| Altro | apri una segnalazione in [Issues](https://github.com/AronForti/MONOMATTE/issues) allegando `monomatte.log` (nella cartella di MONOMATTE) e, dopo un aggiornamento, `_update\update_log.txt` |
+| Altro | apri una segnalazione in [Issues](https://github.com/AronForti/MONOMATTE/issues) allegando `monomatte.log` e `temp\avvio.log` (nella cartella di MONOMATTE, `%LOCALAPPDATA%\Programs\MONOMATTE`) e, dopo un aggiornamento, `_update\update_log.txt` |
 
 ## Documentazione
 

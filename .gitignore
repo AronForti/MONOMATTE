@@ -14,6 +14,9 @@ MANIFEST.json
 _update/
 _backup/
 dist/
+# MONOMATTE.exe si compila (tools/build_launcher.py --dev): non si versiona
+/MONOMATTE.exe
+/MONOMATTE.exe.old-*
 
 # Python
 __pycache__/

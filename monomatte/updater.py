@@ -410,16 +410,36 @@ def download_and_stage(rel: ReleaseInfo, progress: Callable[[int, int], None] | 
 
 # --------------------------------------------------------------------------------------------- installazione
 
-def _bat_parent_pid() -> int | None:
-    """PID del cmd.exe che esegue Avvia_MONOMATTE.bat: va atteso prima di sostituire il .bat."""
+def _launcher_pids() -> list:
+    """PID del launcher che ha avviato l'app (MONOMATTE.exe, o il cmd.exe di un vecchio Avvia_MONOMATTE.bat):
+    l'installazione li aspetta prima di sostituire i file (un exe in esecuzione non si può sovrascrivere)."""
+    pids: list = []
     try:
         import psutil
-        par = psutil.Process(os.getpid()).parent()
-        if par and par.name().lower() == "cmd.exe" and any("avvia_monomatte" in a.lower() for a in par.cmdline()):
-            return par.pid
+    except ImportError:
+        return pids
+    raw = os.environ.get("MONOMATTE_LAUNCHER_PID", "").strip()
+    if raw.isdigit():
+        try:
+            if psutil.Process(int(raw)).name().lower() == "monomatte.exe":
+                pids.append(int(raw))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        q = psutil.Process(os.getpid())
+        for _ in range(3):              # il python.exe del .venv di uv avvia l'interprete come processo figlio
+            q = q.parent()
+            if q is None:
+                break
+            name = q.name().lower()
+            if name == "monomatte.exe" or (name == "cmd.exe" and any("avvia_monomatte" in a.lower()
+                                                                      for a in q.cmdline())):
+                if q.pid not in pids:
+                    pids.append(q.pid)
+                break
     except Exception:  # noqa: BLE001
         pass
-    return None
+    return pids
 
 
 def apply_script(staging: Path, root: Path = ROOT) -> Path:
@@ -439,15 +459,12 @@ def launch_apply(staging: Path, to_version: str, relaunch: bool = True, root: Pa
                  python: str | None = None, wait_pids: list | None = None,
                  extra_args: list | None = None) -> subprocess.Popen:
     """Avvia l'installazione in un processo separato che sopravvive alla chiusura dell'app.
-    Di default aspetta la chiusura di questo processo e del suo Avvia_MONOMATTE.bat."""
+    Di default aspetta la chiusura di questo processo e del launcher che l'ha avviato (MONOMATTE.exe)."""
     script = apply_script(staging, root)
     cmd = [python or sys.executable, str(script), "--protocol", str(APPLY_PROTOCOL), "--root", str(root),
            "--staging", str(staging), "--from-version", installed_version(), "--to-version", to_version]
     if wait_pids is None:
-        wait_pids = [os.getpid()]
-        bat = _bat_parent_pid()
-        if bat:
-            wait_pids.append(bat)
+        wait_pids = [os.getpid()] + _launcher_pids()
     for pid in wait_pids:
         cmd += ["--wait-pid", str(pid)]
     if relaunch:

@@ -1,16 +1,19 @@
 """Costruisce il pacchetto di release di MONOMATTE: solo codice, niente pesi né ambienti Python.
 
 Crea in --out (default dist/):
-  MONOMATTE-vX.Y.Z.zip          cartella MONOMATTE/ con il codice + MANIFEST.json (SHA-256 di ogni file)
+  MONOMATTE-vX.Y.Z.zip          cartella MONOMATTE/ con il codice, il launcher MONOMATTE.exe e MANIFEST.json
+                                (SHA-256 di ogni file): lo usa l'aggiornamento dall'app
   MONOMATTE-vX.Y.Z.zip.sha256   impronta dello zip (la verifica l'aggiornamento automatico dell'app)
+  MONOMATTE.exe                 installatore: lo stesso exe con lo zip incorporato (il file da scaricare)
   release_notes.md              sezione "## [X.Y.Z]" di CHANGELOG.md (diventa il testo della release GitHub)
 
 Uso:
   python tools/build_release.py                     # versione letta da monomatte/__init__.py
   python tools/build_release.py --version 0.2.0     # fallisce se non coincide con monomatte/__init__.py
   python tools/build_release.py --check             # prova di costruzione in una cartella temporanea
+  python tools/build_release.py --no-exe            # solo lo zip, senza MONOMATTE.exe (es. fuori da Windows)
 
-Gira uguale su Windows e su GitHub Actions (Linux) con la sola libreria standard.
+Solo libreria standard. MONOMATTE.exe si compila con il csc.exe di .NET Framework (Windows, anche su GitHub Actions).
 """
 from __future__ import annotations
 
@@ -27,18 +30,22 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_launcher  # noqa: E402
+
 TOP = "MONOMATTE"
 # Cosa entra nel pacchetto (percorsi relativi, glob ammessi). I test, gli strumenti di sviluppo e le
 # immagini della documentazione restano solo su GitHub.
 INCLUDE = [
-    "app.py", "cli.py", "stabilizza.py", "requirements.txt", "install.ps1", "Avvia_MONOMATTE.bat",
+    "app.py", "cli.py", "stabilizza.py", "requirements.txt", "install.ps1", "MONOMATTE.exe",
     "README.md", "CHANGELOG.md", "LICENSE",
     "monomatte/*.py", "tools/apply_update.py", "docs/*.md",
 ]
 REQUIRED = [
     "app.py", "monomatte/__init__.py", "monomatte/updater.py", "tools/apply_update.py",
-    "Avvia_MONOMATTE.bat", "install.ps1", "requirements.txt", "CHANGELOG.md",
+    "install.ps1", "requirements.txt", "CHANGELOG.md",
 ]
+LAUNCHER = "MONOMATTE.exe"
 _VERSION_RE = re.compile(r"^__version__\s*=\s*[\"']([^\"']+)[\"']", re.M)
 
 
@@ -65,6 +72,7 @@ def tracked_files(src: Path) -> set | None:
 
 
 def collect_files(src: Path, include=INCLUDE) -> list:
+    """File del pacchetto. In un repository git solo quelli versionati (MONOMATTE.exe si compila a parte)."""
     tracked = tracked_files(src)
     found: set = set()
     for pattern in include:
@@ -120,20 +128,25 @@ def _commit(src: Path) -> str:
 
 
 def build_package(src: Path, out: Path, version: str | None = None, notes_required: bool = True,
-                  include=INCLUDE) -> dict:
+                  include=INCLUDE, extra: dict | None = None) -> dict:
+    """Zip di release. `extra` = {percorso nel pacchetto: file da usare} (es. il launcher appena compilato)."""
     src = src.resolve()
     real = read_version(src)
     if version and version != real:
         raise BuildError(f"la versione richiesta ({version}) non coincide con monomatte/__init__.py ({real})")
     version = real
     files = collect_files(src, include)
+    sources = {rel: src / rel for rel in files}
+    for rel, path in (extra or {}).items():
+        sources[rel] = Path(path)
+    files = sorted(sources)
     notes = release_notes((src / "CHANGELOG.md").read_text(encoding="utf-8"), version)
     if notes_required and not notes:
         raise BuildError(f"CHANGELOG.md non ha la sezione '## [{version}]' con le note di rilascio")
 
     manifest = {"name": "MONOMATTE", "version": version, "commit": _commit(src), "files": {}}
     for rel in files:
-        manifest["files"][rel] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
+        manifest["files"][rel] = hashlib.sha256(sources[rel].read_bytes()).hexdigest()
 
     out.mkdir(parents=True, exist_ok=True)
     zip_name = f"MONOMATTE-v{version}.zip"
@@ -141,7 +154,7 @@ def build_package(src: Path, out: Path, version: str | None = None, notes_requir
     stamp = _zip_time(src)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        entries = [(rel, (src / rel).read_bytes()) for rel in files]
+        entries = [(rel, sources[rel].read_bytes()) for rel in files]
         entries.append(("MANIFEST.json", (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")))
         for rel, data in sorted(entries):
             info = zipfile.ZipInfo(f"{TOP}/{rel}", date_time=stamp)
@@ -169,25 +182,50 @@ def _self_check(zip_path: Path, manifest: dict) -> None:
             raise BuildError("MANIFEST.json mancante nello zip")
 
 
+def build_all(src: Path, out: Path, version: str | None = None, notes_required: bool = True,
+              exe: bool = True) -> dict:
+    """Zip con il launcher MONOMATTE.exe e, accanto, l'installatore MONOMATTE.exe con lo zip incorporato."""
+    if not exe:
+        return build_package(src, out, version, notes_required)
+    real = read_version(src)
+    with tempfile.TemporaryDirectory(prefix="mm_launcher_") as tmp:
+        try:
+            launcher = build_launcher.build(Path(tmp) / LAUNCHER, real)
+        except build_launcher.LauncherError as e:
+            raise BuildError(str(e)) from e
+        info = build_package(src, out, version, notes_required, extra={LAUNCHER: launcher})
+    try:
+        info["installer"] = build_launcher.build(Path(out) / LAUNCHER, info["version"], payload=info["zip"])
+        info["installer_size"] = info["installer"].stat().st_size
+    except build_launcher.LauncherError as e:
+        raise BuildError(str(e)) from e
+    return info
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Costruisce lo zip di release di MONOMATTE.")
     ap.add_argument("--version", help="versione attesa (es. 0.2.0, anche con la v davanti)")
     ap.add_argument("--out", default=str(ROOT / "dist"))
     ap.add_argument("--check", action="store_true", help="costruisce in una cartella temporanea e verifica")
     ap.add_argument("--allow-missing-notes", action="store_true")
+    ap.add_argument("--no-exe", action="store_true", help="solo lo zip, senza compilare MONOMATTE.exe")
     args = ap.parse_args(argv)
     version = args.version[1:] if args.version and args.version[:1] in "vV" else args.version
+    exe = not args.no_exe
     try:
         if args.check:
             with tempfile.TemporaryDirectory(prefix="mm_build_") as tmp:
-                info = build_package(ROOT, Path(tmp), version, not args.allow_missing_notes)
+                info = build_all(ROOT, Path(tmp), version, not args.allow_missing_notes, exe)
         else:
-            info = build_package(ROOT, Path(args.out), version, not args.allow_missing_notes)
+            info = build_all(ROOT, Path(args.out), version, not args.allow_missing_notes, exe)
     except BuildError as e:
         print(f"ERRORE: {e}", file=sys.stderr)
         return 1
     print(f"MONOMATTE v{info['version']}: {info['files']} file, zip {info['size'] / 1024:.0f} KB, "
           f"sha256 {info['sha256'][:16]}…" + ("" if args.check else f" -> {info['zip']}"))
+    if info.get("installer") is not None:
+        print(f"installatore MONOMATTE.exe: {info['installer_size'] / 1024:.0f} KB"
+              + ("" if args.check else f" -> {info['installer']}"))
     return 0
 
 

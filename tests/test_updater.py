@@ -52,7 +52,7 @@ def make_src(tmp: Path, version: str, extra: dict | None = None, drop: tuple = (
         "monomatte/__init__.py": f'"""MONOMATTE di prova."""\n__version__ = "{version}"\n',
         "monomatte/updater.py": "# updater di prova\n",
         "tools/apply_update.py": (ROOT / "tools" / "apply_update.py").read_text(encoding="utf-8"),
-        "Avvia_MONOMATTE.bat": "@echo off\r\necho prova\r\n",
+        "MONOMATTE.exe": b"MZ launcher di prova",
         "install.ps1": "exit 0\r\n",
         "requirements.txt": "numpy\n",
         "CHANGELOG.md": (f"# Changelog\n\n## [Non rilasciato]\n\n## [{version}] - 2026-12-21\n\n"
@@ -331,6 +331,38 @@ def main() -> int:
         check("processo separato: aspetta il PID, installa e scrive il log",
               rc_l == 0 and (inst_l / "monomatte" / "new_mod.py").is_file() and "Aspetto che MONOMATTE" in log_txt
               and "aggiornato a v0.2.0" in log_txt, f"rc={rc_l}")
+
+        # ---------------------------------------------------------------- exe in uso e launcher
+        ping = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "PING.EXE"
+        busy_dir = tmp / "exe_in_uso"
+        busy_dir.mkdir()
+        busy = busy_dir / "MONOMATTE.exe"
+        shutil.copy2(ping, busy)
+        runner = subprocess.Popen([str(busy), "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            time.sleep(0.5)
+            new_exe = busy_dir / "MONOMATTE.exe.mmupd"
+            new_exe.write_bytes(b"MZ nuovo launcher")
+            apply_update._replace(new_exe, busy)
+            olds = list(busy_dir.glob("MONOMATTE.exe.old-*"))
+            check("exe in esecuzione: quello vecchio rinominato .old-*, quello nuovo al suo posto",
+                  busy.read_bytes() == b"MZ nuovo launcher" and len(olds) == 1 and not new_exe.exists(),
+                  str([x.name for x in busy_dir.iterdir()]))
+        finally:
+            runner.kill()
+            runner.wait(10)
+        txt = busy_dir / "nota.txt"
+        txt.write_text("vecchio", encoding="utf-8")
+        (busy_dir / "nota.txt.mmupd").write_text("nuovo", encoding="utf-8")
+        apply_update._replace(busy_dir / "nota.txt.mmupd", txt)
+        check("file normale: sostituito direttamente", txt.read_text(encoding="utf-8") == "nuovo")
+
+        os.environ["MONOMATTE_LAUNCHER_PID"] = str(os.getpid())       # non è MONOMATTE.exe: va ignorato
+        pids_fake = upd._launcher_pids()
+        os.environ.pop("MONOMATTE_LAUNCHER_PID")
+        check("PID del launcher: ignorato se il processo non è MONOMATTE.exe", os.getpid() not in pids_fake,
+              str(pids_fake))
 
         # ---------------------------------------------------------------- pulizia
         cl = tmp / "cleanup_root"

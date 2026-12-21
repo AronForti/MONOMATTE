@@ -1,5 +1,5 @@
 """MONOMATTE - app desktop locale (Gradio + pywebview) per lo scontorno video in 2 step.
-Avvio: doppio clic su Avvia_MONOMATTE.bat (oppure .venv\\Scripts\\python.exe app.py)."""
+Avvio: MONOMATTE.exe (collegamento su Desktop e Start) oppure .venv\\Scripts\\python.exe app.py."""
 from __future__ import annotations
 
 import copy
@@ -6505,7 +6505,7 @@ def free_port(start: int) -> int:
 
 
 def running_instance(start: int) -> str | None:
-    """URL di un MONOMATTE già aperto (secondo doppio clic sul .bat), altrimenti None."""
+    """URL di un MONOMATTE già aperto (secondo avvio dall'icona), altrimenti None."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # niente proxy di sistema su localhost
     for p in sorted(x for x in _listening_ports() if start <= x < start + 30):
         try:

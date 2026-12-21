@@ -1,9 +1,10 @@
 # MONOMATTE · regole per chi sviluppa (persone e assistenti AI)
 
 App desktop Windows per lo scontorno video: Gradio 6 + finestra pywebview (WebView2), SAM 3 per maschera e
-tracking, ViTMatte / SDMatte / MatAnyone-E / MatAnyone 2 / V-RMBG 3.0 per l'alpha, export ProRes con ffmpeg/PyAV.
-Si distribuisce ai colleghi tramite le Release di GitHub (`AronForti/MONOMATTE`, repository **pubblico**) con
-aggiornamento dall'app. Manuale: `docs/MANUALE.md`. Rilasci: `docs/RILASCI.md`.
+tracking, ViTMatte / MatAnyone-E per l'alpha, export ProRes con ffmpeg/PyAV. Si distribuisce ai colleghi tramite le
+Release di GitHub (`AronForti/MONOMATTE`, repository **pubblico**): `MONOMATTE.exe` installa in
+`%LOCALAPPDATA%\Programs\MONOMATTE` e fa da avvio; gli aggiornamenti arrivano dall'app. Manuale: `docs/MANUALE.md`.
+Rilasci: `docs/RILASCI.md`.
 
 ## Lingua
 
@@ -11,11 +12,12 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 
 ## Ambiente
 
-- Python del progetto: `.venv\Scripts\python.exe` (3.12, torch 2.8.0+cu128). Avvio: `Avvia_MONOMATTE.bat` o
-  `.venv\Scripts\python.exe app.py`.
-- Questa cartella è una copia di sviluppo (`.git`): l'app non si aggiorna da sola, si aggiorna con git.
-- `third_party\` (cloni git di MatAnyone-E, MatAnyone2, sam3, SDMatte) e `models\` non vanno mai nel repository né
-  nel pacchetto: `install.ps1` scarica il codice dei modelli a commit fissati, i pesi si scaricano dall'app.
+- Python del progetto: `.venv\Scripts\python.exe` (3.12, torch 2.8.0+cu128). Avvio: `.venv\Scripts\python.exe app.py`,
+  oppure `MONOMATTE.exe` dopo `.venv\Scripts\python.exe tools\build_launcher.py --dev` (l'exe non è nel repository).
+- Questa cartella è una copia di sviluppo (`.git`): l'app non si aggiorna da sola, si aggiorna con git; la pulizia
+  automatica dei pesi dei motori tolti e la disinstallazione qui non agiscono.
+- `third_party\` (cloni git di MatAnyone-E e sam3) e `models\` non vanno mai nel repository né nel pacchetto:
+  `install.ps1` scarica il codice dei modelli a commit fissati, i pesi si scaricano dall'app.
 - Media privati dei collaudi: `MONOMATTE_TEST_SUNGLASSES`, `MONOMATTE_TEST_PRORES` o `tests\test_media.local.json`
   (escluso da git). Mai percorsi o nomi di clienti nel codice, nei test o nei commit.
 
@@ -30,7 +32,7 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
    proponi un rilascio ad Aron con versione e note.
 5. Al «rilascia»: proponi `patch` (solo correzioni), `minor` (novità) o `major`, mostra le note, e dopo l'OK:
    `.venv\Scripts\python.exe tools\release.py --bump <parte> --yes --trailer "Co-Authored-By: …"`.
-   Poi verifica con `gh release view vX.Y.Z` che ci siano lo zip e il `.sha256`, lancia
+   Poi verifica con `gh release view vX.Y.Z` che ci siano lo zip, il `.sha256` e `MONOMATTE.exe`, lancia
    `.venv\Scripts\python.exe tests\check_github_update.py` (aggiornamento dal GitHub vero) e dai il link ad Aron.
 6. Prima di ogni push lancia `.venv\Scripts\python.exe tools\check_sensitive.py`: non devono entrare token,
    credenziali, percorsi personali (`C:\Users\<nome>`), nomi di clienti o media privati. I termini riservati da
@@ -47,9 +49,14 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
   supporto ai protocolli precedenti.
 - Percorsi che l'aggiornamento non tocca mai: `.venv`, `models`, `output`, `temp`, `third_party`, `.tools`,
   `_update`, `_backup`, `config.json`, `monomatte.log` (`PROTECTED_TOP` in `monomatte/updater.py`).
-- `install.ps1` e `Avvia_MONOMATTE.bat`: fine riga CRLF, solo ASCII, compatibili con PowerShell 5.1 anche quando
-  parte da PowerShell 7 (niente `Expand-Archive` / `Get-FileHash`: si usa .NET). `install.ps1` scrive
-  `.venv\.monomatte-ok` solo a installazione completata.
+- `install.ps1`: fine riga CRLF, solo ASCII, compatibile con PowerShell 5.1 anche quando parte da PowerShell 7
+  (niente `Expand-Archive` / `Get-FileHash`: si usa .NET). Scrive `.venv\.monomatte-ok` solo a installazione
+  completata. Lo lancia `MONOMATTE.exe` con output reindirizzato: le righe `== …` sono i passi della barra di
+  avanzamento.
+- `launcher\MONOMATTE.cs`: un solo sorgente C# 5 (compilato con il `csc.exe` di .NET Framework 4, nessuna dipendenza)
+  per l'avvio (`MONOMATTE.exe` nel pacchetto) e l'installatore (stesso exe con lo zip come risorsa, asset della
+  Release). `tools\build_release.py` li costruisce entrambi; la CI di rilascio gira su `windows-latest`. Dopo ogni
+  modifica: `tests\test_launcher.py`.
 - ffmpeg/ffprobe: `monomatte/video_io.py` usa prima `.tools\ffmpeg\bin` (versione e SHA-256 fissati in
   `install.ps1`), poi il PATH. Sui PC dei colleghi di solito non c'è ffmpeg nel PATH.
 
@@ -59,7 +66,10 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 |---|---|
 | `.venv\Scripts\python.exe tests\test_updater.py` | modifiche ad aggiornamenti, pacchetto, `apply_update.py` |
 | `.venv\Scripts\python.exe tests\test_update_e2e.py` | aggiornamento completo con l'app vera (Edge headless, porte 7894/9234) |
-| `.venv\Scripts\python.exe tests\check_github_update.py` | dopo ogni release: aggiornamento dal GitHub vero fino al riavvio (stesse porte: non insieme al precedente) |
+| `.venv\Scripts\python.exe tests\test_launcher.py` | modifiche a `launcher\MONOMATTE.cs` o `tools\build_launcher.py` (porta 7897) |
+| `.venv\Scripts\python.exe tests\test_update_migrazione.py` | modifiche ad aggiornamento o avvio: una 0.1.0 col `.bat` deve passare all'exe (stesse porte di `test_update_e2e`: non insieme) |
+| `.venv\Scripts\python.exe tests\test_cleanup_modelli.py` | modifiche alla pulizia dei pesi dei motori tolti (`monomatte/models.py`) |
+| `.venv\Scripts\python.exe tests\check_github_update.py` | dopo ogni release: aggiornamento dal GitHub vero fino al riavvio (stesse porte di `test_update_e2e`: non insieme) |
 | `.venv\Scripts\python.exe tests\test_release_script.py` | modifiche a `tools/release.py` |
 | `.venv\Scripts\python.exe tests\check_install_thirdparty.py` | modifiche a `install.ps1` (`--solo-ffmpeg` per la sola parte ffmpeg) |
 | `.venv\Scripts\python.exe tests\test_ffmpeg_lookup.py` | modifiche alla ricerca di ffmpeg in `video_io.py` |

@@ -2,14 +2,14 @@
 
 Verifica:
   1. Modalita' PC collega pulito (models_dir vuota, nessun fallback ComfyUI/HF cache):
-     tutti e 5 i modelli risultano mancanti e tutti i motori danno avviso chiaro verso ⚙ Impostazioni
+     tutti i modelli risultano mancanti e tutti i motori danno avviso chiaro verso ⚙ Impostazioni
   2. Download HTTP reale (server HTTP locale) di un modello: streaming .part -> file finale,
      avanzamento progress, nessuna .part residua, stato passa subito a PRONTO
   3. Errore HTTP 404: errore pulito e pulizia immediata di .part
-  4. Modelli gated (SAM 3, V-RMBG 3.0) senza token HF: messaggio chiaro con link di accesso
+  4. Modello gated (SAM 3) senza token HF: messaggio chiaro con link di accesso
   5. Cambio cartella modelli condivisa/NAS (set_models_dir + config.json) e ripristino default
   6. Handler UI (ui_open_settings, ui_save_models_dir, ui_reset_models_dir, ui_close_settings)
-  7. Collaudo browser Edge CDP reale: icona ⚙, apertura modale, 6 righe + DOWNLOAD, screenshot, Esc e ✕
+  7. Collaudo browser Edge CDP reale: icona ⚙, apertura modale, 3 righe + DOWNLOAD, screenshot, Esc e ✕
 
 Uso: .venv\\Scripts\\python.exe tests\\test_models_settings.py
 """
@@ -240,7 +240,7 @@ def run_cdp_test():
             "node", str(ROOT / "tests" / "test_settings_cdp.mjs"),
             str(CDP_PORT), f"http://127.0.0.1:{APP_PORT}/", str(shot), str(shot_closed),
         ], cwd=str(ROOT), text=True, encoding="utf-8", errors="replace", timeout=60)
-        check("Edge CDP modale Impostazioni (apertura, 6 modelli, DOWNLOAD, Esc, ✕, backdrop, 0 errori JS)",
+        check("Edge CDP modale Impostazioni (apertura, 3 modelli, DOWNLOAD, Esc, ✕, backdrop, 0 errori JS)",
               r.returncode == 0 and shot.exists() and shot.stat().st_size > 10_000
               and shot_closed.exists() and shot_closed.stat().st_size > 10_000,
               f"rc={r.returncode} shot={shot.exists()} shot_closed={shot_closed.exists()}")

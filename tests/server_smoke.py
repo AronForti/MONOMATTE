@@ -1,4 +1,4 @@
-"""Collaudo headless del server vero: avvia app.py come farebbe il .bat (senza browser) e lo interroga.
+"""Collaudo headless del server vero: avvia app.py come farebbe MONOMATTE.exe (senza browser) e lo interroga.
 
 Controlli:
   1. il server va in ascolto e GET / risponde 200 con il titolo MONOMATTE

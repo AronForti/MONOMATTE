@@ -112,7 +112,7 @@ def run_job(info: VideoInfo, proxy: Proxy, mask_full: Optional[np.ndarray], sett
             extra_keyframes: Optional[dict[int, np.ndarray]] = None,
             object_keyframes: Optional[dict[int, dict[int, np.ndarray]]] = None,
             sam_video: Optional[Path] = None) -> dict:
-    """Esegue lo scontorno completo. mask_full: uint8 0/255 (H, W) del frame settings.ref (ignorata da V-RMBG/ViTMatte).
+    """Esegue lo scontorno completo. mask_full: uint8 0/255 (H, W) del frame settings.ref (ignorata da ViTMatte).
     extra_keyframes: opzionale `{frame_idx: mask_full}` usato dai motori con supports_keyframes (SAM 3 / SAM 3->ViTMatte).
     object_keyframes: opzionale `{obj_id: {frame_idx: mask_full}}`: ogni oggetto viene tracciato con memoria
     propria bidirezionale su tutta la clip e unito col massimo nel matte finale.

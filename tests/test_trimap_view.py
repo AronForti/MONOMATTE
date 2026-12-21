@@ -1,4 +1,4 @@
-"""Collaudo headless della vista Trimap e dei parametri trimap dedicati (03 // REFINE), più SDMatte se scaricato.
+"""Collaudo headless della vista Trimap e dei parametri trimap dedicati (03 // REFINE).
 Uso: .venv\\Scripts\\python.exe tests\\test_trimap_view.py
 Scrive le immagini di confronto in tests/out/trimap/."""
 import sys

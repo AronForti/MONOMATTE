@@ -1,7 +1,9 @@
 # Pubblica la release di MONOMATTE quando arriva un tag vX.Y.Z (lo crea tools/release.py).
-# Costruisce lo zip con il solo codice + MANIFEST.json, ne calcola lo SHA-256 e usa come testo
-# della release la sezione del CHANGELOG di quella versione. Le app dei colleghi la vedono
-# al controllo successivo (all'avvio e ogni 6 ore).
+# Costruisce lo zip con il codice, il launcher MONOMATTE.exe e MANIFEST.json, ne calcola lo SHA-256,
+# compila l'installatore MONOMATTE.exe (lo stesso exe con lo zip incorporato: il file che scaricano i
+# colleghi) e usa come testo della release la sezione del CHANGELOG di quella versione. Le app gia'
+# installate la vedono al controllo successivo (all'avvio e ogni 6 ore).
+# Gira su Windows: MONOMATTE.exe si compila con il csc.exe di .NET Framework.
 name: Release
 
 on:
@@ -13,20 +15,28 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Fine riga come nel repository (LF; CRLF solo per .bat/.cmd/.ps1)
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
       - name: Scarica il codice del tag
         uses: actions/checkout@v7
 
-      - name: Costruisci il pacchetto
-        run: python3 tools/build_release.py --version "${GITHUB_REF_NAME}" --out dist
+      - name: Costruisci zip e MONOMATTE.exe
+        run: python tools/build_release.py --version "${GITHUB_REF_NAME}" --out dist
 
       - name: Pubblica la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            dist/MONOMATTE-*.zip dist/MONOMATTE-*.zip.sha256 \
+            dist/MONOMATTE-*.zip dist/MONOMATTE-*.zip.sha256 dist/MONOMATTE.exe \
             --title "MONOMATTE ${GITHUB_REF_NAME}" \
             --notes-file dist/release_notes.md \
             --verify-tag

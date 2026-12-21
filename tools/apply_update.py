@@ -1,13 +1,13 @@
 """Installa un aggiornamento di MONOMATTE già scaricato e verificato dall'app.
 
 L'app lo avvia in una console separata e poi si chiude. Lo script:
-  1. aspetta che MONOMATTE (e il suo Avvia_MONOMATTE.bat) siano chiusi;
+  1. aspetta che MONOMATTE (e il launcher MONOMATTE.exe, o il vecchio Avvia_MONOMATTE.bat) siano chiusi;
   2. confronta il MANIFEST.json nuovo con i file presenti e con il manifest della versione installata;
   3. salva in _backup/v<vecchia>_<data>/ i file che sta per sostituire o togliere;
   4. copia i file nuovi (mai .venv, models, output, temp, third_party, config.json, monomatte.log);
   5. se cambiano requirements.txt o install.ps1, aggiorna l'ambiente Python con install.ps1;
   6. se qualcosa va storto rimette i file del backup;
-  7. scrive _update/last_update.json (l'app lo mostra al riavvio) e riapre MONOMATTE.
+  7. scrive _update/last_update.json (l'app lo mostra al riavvio) e riapre MONOMATTE con MONOMATTE.exe.
 
 Protocollo 1 (argomenti stabili: li usano anche le versioni precedenti dell'app):
   python apply_update.py --protocol 1 --root DIR --staging DIR --from-version X --to-version Y
@@ -138,6 +138,19 @@ def _retry(fn, tries: int = 12, delay: float = 0.5):
             time.sleep(delay)
 
 
+def _replace(tmp: Path, dst: Path) -> None:
+    """Sostituisce dst con tmp. Un .exe ancora in esecuzione non si sovrascrive ma si può rinominare: lo sposto in
+    <nome>.old-<data> (MONOMATTE.exe lo cancella al prossimo avvio) e metto quello nuovo al suo posto."""
+    try:
+        _retry(lambda: os.replace(tmp, dst))
+    except PermissionError:
+        if dst.suffix.lower() != ".exe" or not dst.exists():
+            raise
+        old = dst.with_name(f"{dst.name}.old-{time.strftime('%Y%m%d-%H%M%S')}")
+        os.replace(dst, old)
+        os.replace(tmp, dst)
+
+
 def rollback(root: Path, backup: Path, saved: list, created: list, say) -> None:
     for rel in created:
         try:
@@ -180,7 +193,7 @@ def apply_plan(root: Path, staging: Path, writes: list, deletes: list, backup: P
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(dst.name + ".mmupd")
             shutil.copy2(staging / rel, tmp)
-            _retry(lambda tmp=tmp, dst=dst: os.replace(tmp, dst))
+            _replace(tmp, dst)
             if not existed:
                 created.append(rel)
         for rel in deletes:
@@ -213,9 +226,18 @@ def write_record(root: Path, status: str, from_v: str, to_v: str, message: str, 
 
 
 def relaunch(root: Path, say) -> None:
-    bat = root / "Avvia_MONOMATTE.bat"
+    exe = root / "MONOMATTE.exe"
+    bat = root / "Avvia_MONOMATTE.bat"                              # versioni fino alla 0.1.x
+    if os.name == "nt" and exe.is_file():
+        say("Riapro MONOMATTE…")
+        if os.environ.get("MONOMATTE_UPDATE_HIDDEN") == "1":        # collaudi headless
+            subprocess.Popen([str(exe)], cwd=str(root), close_fds=True,
+                             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            os.startfile(str(exe))                                  # come un doppio clic
+        return
     if not bat.is_file():
-        say("Avvia_MONOMATTE.bat non trovato: riapri MONOMATTE a mano.")
+        say("MONOMATTE.exe non trovato: riapri MONOMATTE a mano.")
         return
     say("Riapro MONOMATTE…")
     if os.name != "nt":

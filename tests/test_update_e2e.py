@@ -4,7 +4,7 @@
   2. prepara il pacchetto di una versione successiva (patch +1) e lo serve da un finto GitHub locale;
   3. avvia l'app installata: la finestra di aggiornamento deve aprirsi da sola con versioni e note;
   4. clic su «Aggiorna e riavvia»: download verificato, l'app si chiude, tools/apply_update.py installa
-     e riapre MONOMATTE tramite Avvia_MONOMATTE.bat;
+     e riapre MONOMATTE tramite MONOMATTE.exe;
   5. l'app riaperta è la versione nuova, mostra «aggiornato a …», i file dell'utente sono intatti e c'è il backup.
 
 Chiude solo i processi avviati dal collaudo (per PID, verificando la riga di comando).
@@ -77,7 +77,8 @@ def main() -> int:
         mock = MockGitHub(tmp / "dist").start()
         mock.add_release(new, notes, pkg["zip"].name)
         app = harness.start_app(inst, APP_PORT, OUT / "app_before.log",
-                                {"MONOMATTE_UPDATE_API": mock.base_url, "MONOMATTE_UPDATE_HIDDEN": "1"})
+                                {"MONOMATTE_UPDATE_API": mock.base_url, "MONOMATTE_UPDATE_HIDDEN": "1",
+                                 "MONOMATTE_SILENZIOSO": "1"})
         check("app installata in ascolto", harness.wait_up(APP_PORT, app))
         edge = harness.start_edge(CDP_PORT, tmp / "edge_profile", OUT / "edge.log")
 
@@ -99,13 +100,13 @@ def main() -> int:
                 up = harness.wait_up(APP_PORT, None, 120)
                 break
             time.sleep(0.5)
-        check("MONOMATTE riaperto da Avvia_MONOMATTE.bat dopo l'installazione", up, f"{time.time() - t0:.0f} s")
+        check("MONOMATTE riaperto da MONOMATTE.exe dopo l'installazione", up, f"{time.time() - t0:.0f} s")
         cmd, cwd = harness.process_info(relaunched[-1]) if relaunched else ("", "")
-        bat = harness.bat_ancestor(relaunched[-1], inst) if relaunched else None
-        check("il processo riaperto è l'app installata, avviata dal suo .bat",
-              cwd == str(inst).lower() and "app.py" in cmd and bat is not None, f"cwd={cwd} bat={bat}")
-        if bat:
-            relaunched.append(bat)
+        exe = harness.launcher_ancestor(relaunched[-1], inst) if relaunched else None
+        check("il processo riaperto è l'app installata, avviata dal suo MONOMATTE.exe",
+              cwd == str(inst).lower() and "app.py" in cmd and exe is not None, f"cwd={cwd} exe={exe}")
+        if exe:
+            relaunched.append(exe)
 
         init = (inst / "monomatte" / "__init__.py").read_text(encoding="utf-8")
         man = json.loads((inst / "MANIFEST.json").read_text(encoding="utf-8"))

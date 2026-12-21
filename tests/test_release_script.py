@@ -64,7 +64,7 @@ def main() -> int:
         git(repo, "config", "user.email", "collaudo@example.invalid")
         git(repo, "config", "core.autocrlf", "false")
         (repo / "tools").mkdir()
-        for name in ("release.py", "build_release.py"):
+        for name in ("release.py", "build_release.py", "build_launcher.py"):   # build_release importa build_launcher
             shutil.copy2(ROOT / "tools" / name, repo / "tools" / name)
         (repo / "monomatte").mkdir()
         (repo / "monomatte" / "__init__.py").write_text('"""MONOMATTE"""\n__version__ = "0.1.0"\n', encoding="utf-8")

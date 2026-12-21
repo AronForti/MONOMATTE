@@ -1,7 +1,8 @@
 """Strumenti comuni per i collaudi headless con l'app vera.
 
-- stage_install(): installa MONOMATTE in una cartella come farebbe un collega (zip di release estratto),
-  con config.json che punta ai modelli di questo PC; usa il Python di .venv tramite MONOMATTE_PYTHON.
+- stage_install(): installa MONOMATTE in una cartella come farebbe un collega (zip di release estratto, con il
+  launcher MONOMATTE.exe), con config.json che punta ai modelli di questo PC; usa il Python di .venv tramite
+  MONOMATTE_PYTHON.
 - start_app() / start_edge(): avviano server ed Edge headless (CDP) e restituiscono i processi; si chiudono
   solo per PID con kill_tree().
 - package_version(): crea il pacchetto di un'altra versione (es. 0.1.1) partendo da un'installazione.
@@ -77,10 +78,10 @@ def real_config() -> dict:
 
 def stage_install(dest: Path, src: Path = ROOT, extra_config: dict | None = None,
                   dist: Path | None = None) -> dict:
-    """Costruisce lo zip di release dal codice di `src` e lo estrae in `dest` come un'installazione vera.
-    Lo zip va in `dist` (default: accanto a `dest`, `<nome>_dist`)."""
+    """Costruisce lo zip di release dal codice di `src` (con MONOMATTE.exe) e lo estrae in `dest` come
+    un'installazione vera. Lo zip va in `dist` (default: accanto a `dest`, `<nome>_dist`)."""
     dist = dist or dest.parent / f"{dest.name}_dist"
-    info = build_release.build_package(src, dist, notes_required=False)
+    info = build_release.build_all(src, dist, notes_required=False)
     from monomatte.updater import safe_extract
     safe_extract(info["zip"], dest)
     cfg = {"models_dir": str(ROOT / "models")}
@@ -166,6 +167,27 @@ def process_info(pid: int) -> tuple:
         return (" ".join(p.cmdline()).lower(), cwd)
     except Exception:  # noqa: BLE001
         return ("", "")
+
+
+def launcher_ancestor(pid: int, install: Path, levels: int = 4) -> int | None:
+    """PID di <install>/MONOMATTE.exe risalendo dal processo `pid` (il .venv\\Scripts\\python.exe di uv avvia
+    a sua volta l'interprete base come processo figlio)."""
+    try:
+        import psutil
+        exe = (install / "MONOMATTE.exe").resolve()
+        q = psutil.Process(pid)
+        for _ in range(levels):
+            q = q.parent()
+            if q is None:
+                return None
+            try:
+                if Path(q.exe()).resolve() == exe:
+                    return q.pid
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 def bat_ancestor(pid: int, install: Path, levels: int = 4) -> int | None:

@@ -1,6 +1,6 @@
 // Test Edge headless CDP della finestra Impostazioni modelli di MONOMATTE:
 // 1. Verifica pulsante ⚙ nell'header e modale chiusa all'avvio
-// 2. Click su ⚙ -> apre modale centrata, verifica 5 modelli + campi NAS/HF + stato/pulsanti DOWNLOAD
+// 2. Click su ⚙ -> apre modale centrata, verifica 3 modelli + campi NAS/HF + stato/pulsanti DOWNLOAD
 // 3. Cattura screenshot reale della modale aperta
 // 4. Chiude con Esc -> verifica chiusura
 // 5. Riapre e chiude con ✕ -> verifica chiusura + zero errori JS
@@ -212,16 +212,16 @@ async function main() {
       })()`,
     });
     const mi = modalInfo.result?.value || {};
-    const all5 = Array.isArray(mi.rows) && mi.rows.length === 3 && mi.rows.every(r => r.hasRow && r.btn);
+    const all3 = Array.isArray(mi.rows) && mi.rows.length === 3 && mi.rows.every(r => r.hasRow && r.btn);
     // un modello mancante qualsiasi (su questo PC possono essere tutti già scaricati)
-    const vrmbgDl = mi.rows?.find(r => r.btn && r.btn.toUpperCase() !== "✓ PRONTO");
+    const missingDl = mi.rows?.find(r => r.btn && r.btn.toUpperCase() !== "✓ PRONTO");
     check("modale mostra tutti e 3 i modelli, campo cartella NAS e campo password HF",
-          mi.hasTitle && mi.hfType === "password" && !!mi.dirVal && all5 && mi.cardW >= 600,
+          mi.hasTitle && mi.hfType === "password" && !!mi.dirVal && all3 && mi.cardW >= 600,
           JSON.stringify({ cardW: mi.cardW, cardH: mi.cardH, hfType: mi.hfType, rows: mi.rows }));
     check("modello mancante espone pulsante DOWNLOAD attivo (se tutti pronti: nessun pulsante attivo)",
-          vrmbgDl ? (vrmbgDl.btn.toUpperCase() === "DOWNLOAD" && vrmbgDl.disabled === false)
+          missingDl ? (missingDl.btn.toUpperCase() === "DOWNLOAD" && missingDl.disabled === false)
                   : mi.rows.every(r => r.disabled === true),
-          JSON.stringify(vrmbgDl || "tutti pronti"));
+          JSON.stringify(missingDl || "tutti pronti"));
 
     if (SHOT_OUT) {
       const shot = await cdp.send("Page.captureScreenshot", { format: "png" });

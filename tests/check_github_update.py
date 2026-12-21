@@ -2,10 +2,11 @@
 
   1. con il codice dell'app (monomatte.updater) legge le release pubbliche, scarica l'ultimo zip e lo verifica
      (SHA-256 pubblicato, MANIFEST); poi controlla che sia stato costruito dal tag giusto (stesso commit, stessi
-     file) e che Avvia_MONOMATTE.bat e i .ps1 abbiano fine riga CRLF e solo ASCII (lo zip nasce su Linux);
+     file, più il launcher MONOMATTE.exe compilato), che ci sia l'installatore MONOMATTE.exe e che i .ps1 abbiano
+     fine riga CRLF e solo ASCII;
   2. ricava da quello zip una versione finta precedente (0.0.9) e la installa in una cartella temporanea;
   3. avvia l'app installata senza finto GitHub: la finestra di aggiornamento deve proporre la release vera;
-  4. «Aggiorna e riavvia»: download dal GitHub vero, installazione, riavvio da Avvia_MONOMATTE.bat;
+  4. «Aggiorna e riavvia»: download dal GitHub vero, installazione, riavvio da MONOMATTE.exe;
   5. i file installati coincidono byte per byte con quelli pubblicati; config e file dell'utente intatti, backup.
 
 Uso: .venv\\Scripts\\python.exe tests\\check_github_update.py
@@ -32,7 +33,8 @@ APP_PORT = 7894
 CDP_PORT = 9234
 OLD = "0.0.9"
 OUT = ROOT / "tests" / "out" / "github_update"
-CRLF_ASCII = ("Avvia_MONOMATTE.bat", "install.ps1")
+CRLF_ASCII = ("install.ps1",)
+BUILT = ("MONOMATTE.exe",)          # nel pacchetto ma non nel repository: si compila nella Release
 RESULTS: list = []
 
 
@@ -75,11 +77,17 @@ def check_package(staging: Path, rel) -> dict:
           f"{man.get('commit', '')[:10]} / {tag_commit[:10]}")
     differ = []
     for name in man["files"]:
+        if name in BUILT:
+            continue
         published = (staging / name).read_bytes().replace(b"\r\n", b"\n")
         in_tag = git_out("show", f"{rel.tag}:{name}").replace(b"\r\n", b"\n")
         if published != in_tag:
             differ.append(name)
-    check(f"i {len(man['files'])} file del pacchetto sono quelli del tag", not differ, ", ".join(differ[:5]))
+    check(f"i {len(man['files']) - len(BUILT)} file del pacchetto sono quelli del tag", not differ,
+          ", ".join(differ[:5]))
+    exe = staging / "MONOMATTE.exe"
+    check("launcher MONOMATTE.exe nel pacchetto (eseguibile Windows)",
+          exe.is_file() and exe.read_bytes()[:2] == b"MZ" and exe.stat().st_size > 20_000)
     for name in CRLF_ASCII:
         p = staging / name
         if not p.is_file():
@@ -105,6 +113,10 @@ def main() -> int:
     mark = note_mark(rel.notes)
     check(f"ultima release v{new} installabile (zip + SHA-256) e con note", rel.installable and bool(mark),
           f"{rel.zip_name}, {rel.zip_size} B")
+    r_gh = subprocess.run(["gh", "release", "view", rel.tag, "--repo", updater.REPO, "--json", "assets"],
+                          capture_output=True, text=True)
+    assets = [a["name"] for a in json.loads(r_gh.stdout or "{}").get("assets", [])] if r_gh.returncode == 0 else []
+    check("installatore MONOMATTE.exe tra gli allegati della release", "MONOMATTE.exe" in assets, str(assets))
 
     tmp = Path(tempfile.mkdtemp(prefix="mm_ghupd_"))
     inst = tmp / "MONOMATTE"
@@ -125,7 +137,8 @@ def main() -> int:
         check(f"installazione finta v{OLD} pronta", (inst / "MANIFEST.json").is_file())
 
         app = harness.start_app(inst, APP_PORT, OUT / "app_before.log",
-                                {"MONOMATTE_UPDATE_API": "", "MONOMATTE_UPDATE_HIDDEN": "1"})
+                                {"MONOMATTE_UPDATE_API": "", "MONOMATTE_UPDATE_HIDDEN": "1",
+                                 "MONOMATTE_SILENZIOSO": "1"})
         check("app installata in ascolto", harness.wait_up(APP_PORT, app))
         edge = harness.start_edge(CDP_PORT, tmp / "edge_profile", OUT / "edge.log")
 
@@ -146,10 +159,11 @@ def main() -> int:
                 up = harness.wait_up(APP_PORT, None, 120)
                 break
             time.sleep(0.5)
-        check("MONOMATTE riaperto da Avvia_MONOMATTE.bat dopo l'installazione", up, f"{time.time() - t0:.0f} s")
-        bat = harness.bat_ancestor(relaunched[-1], inst) if relaunched else None
-        if bat:
-            relaunched.append(bat)
+        exe_pid = harness.launcher_ancestor(relaunched[-1], inst) if relaunched else None
+        check("MONOMATTE riaperto da MONOMATTE.exe dopo l'installazione", up and exe_pid is not None,
+              f"{time.time() - t0:.0f} s, exe={exe_pid}")
+        if exe_pid:
+            relaunched.append(exe_pid)
 
         differ = [n for n, h in man["files"].items() if not (inst / n).is_file() or sha(inst / n) != h]
         inst_man = json.loads((inst / "MANIFEST.json").read_text(encoding="utf-8"))

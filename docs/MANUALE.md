@@ -6,8 +6,8 @@ del sorgente. Gira tutto in locale sulla GPU, con modelli gratuiti scaricati sul
 - **Step 1 · Roto SAM**: in *02 // Mask* **SAM 3** rileva il soggetto da un prompt di testo; correggi con i click,
   i keyframe sono automatici; *Esporta Roto SAM* propaga la maschera su tutto il video → `<nome>_sam.mov`.
 - **Step 2 · Alpha rifinito** *(facoltativo)*: in *03 // Refine* un motore di matting raffina i bordi
-  (**ViTMatte** e **SDMatte** direttamente da `<nome>_sam.mov`, oppure **MatAnyone-E**, **MatAnyone 2**,
-  **V-RMBG 3.0**), con filtro **anti-flicker** guidato dal flusso ottico → `<nome>_mask.mov`.
+  (**ViTMatte** direttamente da `<nome>_sam.mov`, oppure **MatAnyone-E**), con filtro **anti-flicker** guidato dal
+  flusso ottico → `<nome>_mask.mov`.
 
 Installazione, primo avvio e aggiornamenti per chi usa l'app: vedi il [README](../README.md).
 
@@ -15,18 +15,40 @@ Installazione, primo avvio e aggiornamenti per chi usa l'app: vedi il [README](.
 
 ## Avvio
 
-1. Doppio clic su **`Avvia_MONOMATTE.bat`**: apre MONOMATTE nella sua finestra desktop (WebView2 di Windows,
-   niente tab del browser). La finestra nera del `.bat` resta aperta mentre lavori.
+1. Apri **MONOMATTE** dal collegamento sul Desktop o nel menu Start (è `MONOMATTE.exe` nella cartella di
+   installazione, `%LOCALAPPDATA%\Programs\MONOMATTE`): si apre nella sua finestra desktop (WebView2 di Windows,
+   niente tab del browser e nessuna finestra nera).
 2. Per chiudere basta chiudere la finestra di MONOMATTE: si chiude tutto da solo.
 
-- Puoi trascinare video o cartelle **sopra `Avvia_MONOMATTE.bat`** o dentro la finestra già aperta.
+- Puoi trascinare video o cartelle **sopra il collegamento MONOMATTE** (si apre con quei file) o dentro la finestra
+  già aperta.
 - Se l'app è già aperta, un nuovo doppio clic riporta in primo piano la finestra esistente.
 - Per aprirla nel browser: `set MONOMATTE_BROWSER=1` prima di lanciare `app.py`.
-- Primo avvio: il `.bat` lancia `install.ps1`, che scarica uv, Python 3.12, PyTorch 2.8 con CUDA 12.8, le
-  dipendenze di `requirements.txt` (versioni fissate), ffmpeg 8.1.2 (build ufficiale gyan.dev, impronta SHA-256
-  verificata, in `.tools\ffmpeg\`) e il codice dei modelli dai repository ufficiali a commit fissati. Circa 8 GB.
-  MONOMATTE usa il proprio ffmpeg e, se manca, quello nel PATH. A installazione completata scrive `.venv\.monomatte-ok`: se manca (installazione
-  interrotta), il doppio clic successivo riprende l'installazione.
+- Il resoconto di ogni avvio (e gli errori di Python) è in `temp\avvio.log`; se l'app si chiude con un errore,
+  MONOMATTE mostra le ultime righe e propone di aprire il log.
+
+### Installazione con `MONOMATTE.exe`
+
+Lo stesso `MONOMATTE.exe` fa da installatore e da avvio:
+
+- **Scaricato dalla Release** (contiene il pacchetto): al primo doppio clic mostra dove installa e avvisa se lo
+  spazio libero è sotto i 15 GB o se manca il driver NVIDIA; con **Installa** copia i file in
+  `%LOCALAPPDATA%\Programs\MONOMATTE` (controllando l'SHA-256 di ognuno contro `MANIFEST.json`), crea i collegamenti
+  sul Desktop e nel menu Start e la voce in *Impostazioni → App installate*. Se MONOMATTE è già installato, apre
+  quello senza ricopiare nulla.
+- **Nella cartella di MONOMATTE** (senza pacchetto, è quello dei collegamenti): se l'ambiente Python non è pronto
+  lancia `install.ps1` in una finestra di avanzamento, poi apre l'app. `install.ps1` scarica uv, Python 3.12,
+  PyTorch 2.8 con CUDA 12.8, le dipendenze di `requirements.txt` (versioni fissate), ffmpeg 8.1.2 (build ufficiale
+  gyan.dev, impronta SHA-256 verificata, in `.tools\ffmpeg\`) e il codice dei modelli dai repository ufficiali a
+  commit fissati. Circa 8 GB; il resoconto è in `install_log.txt`. A installazione completata scrive
+  `.venv\.monomatte-ok`: se manca (installazione interrotta), **Riprova** o l'avvio successivo la riprendono.
+  MONOMATTE usa il proprio ffmpeg e, se manca, quello nel PATH.
+- **Disinstallazione** da *Impostazioni → App → App installate → MONOMATTE*: chiede conferma (con lo spazio dei
+  modelli), toglie i file del programma, `.venv\`, `.tools\`, `third_party\`, `models\`, `temp\`, `_update\`,
+  `_backup\`, i collegamenti e la voce. Lascia `output\` e gli export accanto ai video. Rifiuta se MONOMATTE è aperto
+  o se la cartella è una copia di sviluppo (`.git`).
+- Chi aveva la 0.1.0 (cartella estratta dallo zip con `Avvia_MONOMATTE.bat`) aggiorna dall'app: la cartella resta
+  dov'è, al posto del `.bat` arriva `MONOMATTE.exe` e al primo avvio crea collegamenti e voce di disinstallazione.
 
 ## Impostazioni (`⚙`)
 
@@ -34,10 +56,10 @@ L'icona **`⚙`** in alto a destra apre **Impostazioni // Modelli e percorsi**:
 
 - **01 // Cartella modelli** (locale o NAS condiviso): di default `MONOMATTE\models\`, modificabile con
   *Sfoglia…* + *Applica* (salvata in `config.json`). Puntando una cartella NAS i colleghi condividono gli stessi pesi.
-- **02 // Token Hugging Face (`Read`)**: serve solo per i 2 modelli gated (**SAM 3** e **V-RMBG 3.0**), con i link
-  alle pagine di richiesta accesso e di creazione token. Il token resta nella cache utente del PC
-  (`huggingface_hub`), **mai** nella cartella di MONOMATTE.
-- **03 // Modelli scaricabili**: per ognuno dei 6 modelli `● PRONTO` (dimensione e origine) oppure `○ MANCANTE`
+- **02 // Token Hugging Face (`Read`)**: serve solo per **SAM 3** (modello gated), con i link alle pagine di
+  richiesta accesso e di creazione token. Il token resta nella cache utente del PC (`huggingface_hub`), **mai**
+  nella cartella di MONOMATTE.
+- **03 // Modelli scaricabili**: per ognuno dei 3 modelli `● PRONTO` (dimensione e origine) oppure `○ MANCANTE`
   con il tasto **Download**.
 - **04 // Aggiornamenti**: versione installata, ultimo controllo, **Controlla ora** e l'opzione
   *Controlla gli aggiornamenti all'avvio (e ogni 6 ore)*. Vedi [Aggiornamenti](#aggiornamenti).
@@ -78,10 +100,10 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 
 ### 03 // Refine
 
-- **Motore**: `ViTMatte (da SAM)`, `SDMatte (da SAM)`, `MatAnyone-E (attori)`, `MatAnyone 2 (720p)`, `V-RMBG 3.0`.
+- **Motore**: `ViTMatte (da SAM)` o `MatAnyone-E (attori)`.
 - **Avanzate**: *Risoluzione* di lavoro, *Anti-flicker bordi* (raggio in frame, default `2`), *Erode*, *Dilate*,
-  *Warmup* (MatAnyone).
-- **Trimap (ViTMatte / SDMatte)**: vedi [Trimap](#trimap-vitmatte--sdmatte).
+  *Warmup* (MatAnyone-E).
+- **Trimap (ViTMatte)**: vedi [Trimap](#trimap-vitmatte).
 
 ### 04 // Export
 
@@ -91,8 +113,8 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
   direttamente `<nome>_sam.mov` senza rifare SAM 3: fino a ~43 fps e 0,26 GB di VRAM sulle lenti).
 - **Stop** interrompe export singolo o batch; **Apri** apre la cartella del video attivo o dell'ultimo output.
 - **Batch** (`+ File`, `+ Cartella`, `✕`, lista e **Avvia batch (N)**): processa in sequenza tutte le clip con le
-  impostazioni correnti di *02 // Mask* (prompt, soglia, filtri) e *03 // Refine*. Con ViTMatte o SDMatte esegue la
-  catena completa `SAM 3 → ViTMatte/SDMatte`. Ogni clip produce `<nome>_mask.mov` accanto al suo originale; un errore
+  impostazioni correnti di *02 // Mask* (prompt, soglia, filtri) e *03 // Refine*. Con ViTMatte esegue la
+  catena completa `SAM 3 → ViTMatte`. Ogni clip produce `<nome>_mask.mov` accanto al suo originale; un errore
   su una clip non ferma le altre. Nelle cartelle vengono ignorati i file già esportati (`*_mask.mov`, `*_sam.mov`,
   `*_vNNN.mov`, `*_preview.mp4`).
 
@@ -106,7 +128,7 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 | **Mask** | overlay interattivo SAM 3: oggetti colorati, contorni, pallini numerati e punti `+`/`−` vettoriali, sempre nitidi a ogni zoom (qui si clicca) |
 | **Alpha** | la maschera SAM in bianco e nero |
 | **Overlay** | la maschera in rosso sopra l'immagine |
-| **Trimap** | il trimap di ViTMatte/SDMatte: blu = primo piano certo, arancio = banda incerta (solo con quei motori) |
+| **Trimap** | il trimap di ViTMatte: blu = primo piano certo, arancio = banda incerta (solo con ViTMatte) |
 | **Refine** | l'alpha rifinito in bianco e nero (dall'export, oppure calcolato sul frame corrente con il motore scelto) |
 | **Cutout** | il soggetto rifinito su sfondo a scacchi |
 
@@ -141,16 +163,13 @@ Attive fuori dai campi di testo e a finestre chiuse:
 | MatAnyone-E, 1080p | ~9–10 fps |
 | MatAnyone-E, 4K nativo | ~2,2 fps (289 frame 4K in 3 min 38 s, picco VRAM 7,5 GB) |
 | MatAnyone-E, 4K a 1440p | ~4,9 fps |
-| MatAnyone 2, 720p | ~10 fps |
 | SAM 3 (video), 1080p (con ROI auto su lenti) | ~3,5 fps (picco VRAM 4,6 GB) |
 | ViTMatte (Step 2 da `_sam.mov`), lenti / attore 1080p | **~43 fps (0,26 GB VRAM)** / **~7–10 fps (1,8–2,6 GB)** |
 | SAM 3 → ViTMatte (CLI passo unico), lenti / attore 1080p | ~3,3 fps (4,8 GB) / ~2,6 fps (5,2 GB) |
-| SDMatte (Step 2 da `_sam.mov`), attore 1080p | ~0,3–0,5 fps (~3 s/frame, picco VRAM ~10 GB); primo uso: +~1 min per la copia fp16 |
-| SAM 3 → SDMatte (batch/CLI, 2 passaggi in sequenza), attore 1080p, 96 frame | 245 s (~0,4 fps complessivi, picco 10,4 GB) |
 
-## Trimap (ViTMatte / SDMatte)
+## Trimap (ViTMatte)
 
-ViTMatte e SDMatte non usano la maschera SAM così com'è: da `<nome>_sam.mov` (o dalla maschera corrente) si
+ViTMatte non usa la maschera SAM così com'è: da `<nome>_sam.mov` (o dalla maschera corrente) si
 costruisce un **trimap** a 3 livelli: primo piano certo (nucleo), banda incerta dove il modello calcola l'alpha
 morbido, sfondo certo. La vista **Trimap** lo mostra sul frame corrente e si aggiorna subito quando cambi i parametri.
 
@@ -162,7 +181,6 @@ morbido, sfondo certo. La vista **Trimap** lo mostra sul frame corrente e si agg
 | **Banda minima** (px, default `2`) | *Trimap* | banda incerta minima garantita anche con Dilate `0` |
 | **Nucleo max** (% spessore, default `45`) | *Trimap* | il nucleo certo non supera questa % dello spessore dell'oggetto: protegge gli oggetti sottili (aste, montature) |
 | **Vincola al trimap** (default sì) | *Trimap* | forza alpha `1` nel nucleo e `0` fuori dalla banda; spento lascia al modello tutto il ritaglio |
-| **Trasparente (SDMatte)** (default no) | *Trimap* | dice a SDMatte che l'oggetto è trasparente (vetro, lenti, veli) |
 
 I parametri valgono per l'export singolo, il batch e la CLI (`--trimap-*`).
 
@@ -171,25 +189,24 @@ I parametri valgono per l'export singolo, il batch e la CLI (`--trimap-*`).
 | Motore | Quando | Licenza |
 |---|---|---|
 | **ViTMatte (da SAM)** *(Step 2)* | raffina `<nome>_sam.mov` senza rifare SAM 3; veloce e leggero (~0,3–2,6 GB VRAM, 387 MB da scaricare) | **Apache 2.0** *(pesi addestrati su Distinctions-646)* |
-| **SDMatte (da SAM)** *(Step 2)* | come ViTMatte ma con un modello Stable Diffusion 2 a passo singolo (vivo, ICCV 2025): più fine su capelli, bordi complessi e trasparenze, molto più lento e pesante (12 GB da scaricare + copia fp16 da 2,6 GB al primo uso) | **MIT** (codice e pesi; base Stable Diffusion 2) |
 | **MatAnyone-E** | qualità massima sui capelli degli attori, a piena risoluzione fino al 4K | S-Lab 1.0, **non commerciale** |
-| **MatAnyone 2** | confronto; con 16 GB lavora a 720p e riporta il matte a piena risoluzione | S-Lab 1.0, **non commerciale** |
-| **V-RMBG 3.0** (Bria) | automatico, senza maschera né click; lavora a 1024×1024 | Bria VRMBG-3.0, **non commerciale** |
 | **SAM 3** *(Step 1 e rilevamento)* | rilevamento, click, tracking e Roto SAM (`<nome>_sam.mov`, ROI auto sui dettagli piccoli e keyframe multipli) | SAM License: uso commerciale consentito, con restrizioni |
-| **SAM 3 → ViTMatte / SDMatte** *(CLI e batch)* | passo unico: tracking SAM 3 + rifinitura (`--engine sam3_vitmatte` / `sam3_sdmatte`) | come i due modelli |
+| **SAM 3 → ViTMatte** *(CLI e batch)* | passo unico: tracking SAM 3 + rifinitura (`--engine sam3_vitmatte`) | come i due modelli |
 
-> ⚠️ **Licenze.** MatAnyone-E, MatAnyone 2 e V-RMBG 3.0 si possono usare solo per lavori **non commerciali**.
-> Per un lavoro commerciale serve un accordo con i titolari: S-Lab/NTU per MatAnyone, Bria per V-RMBG.
+> ⚠️ **Licenze.** MatAnyone-E si può usare solo per lavori **non commerciali**: per un lavoro commerciale serve un
+> accordo con S-Lab/NTU.
 
-V-RMBG 3.0 segue alla lettera il codice d'esempio della scheda ufficiale.
+SDMatte, MatAnyone 2 e V-RMBG 3.0 sono stati tolti dopo la 0.1.0: più pesanti da scaricare, con risultati inferiori a
+ViTMatte. All'avvio MONOMATTE cancella i loro pesi rimasti nella cartella modelli (`models\SDMatte`,
+`matanyone2.pth`, `models\VRMBG-3.0`), solo se la cartella è su un disco locale: mai su una cartella di rete, mai in
+ComfyUI o nella cache di Hugging Face, mai in una copia di sviluppo (`.git`). `install.ps1` toglie anche il loro
+codice da `third_party\`. Per lasciare tutto com'è: `MONOMATTE_NO_MODEL_CLEANUP=1`.
 
-### Attivare SAM 3 e V-RMBG 3.0 (modelli gated su Hugging Face)
+### Attivare SAM 3 (modello gated su Hugging Face)
 
-1. Accedi a https://huggingface.co e chiedi l'accesso a https://huggingface.co/facebook/sam3 (obbligatorio) e, se ti
-   serve, a https://huggingface.co/briaai/VRMBG-3.0.
+1. Accedi a https://huggingface.co e chiedi l'accesso a https://huggingface.co/facebook/sam3.
 2. Crea un token di tipo **Read** su https://huggingface.co/settings/tokens.
-3. In MONOMATTE: **`⚙`** → incolla il token → **Salva** → **Download** sui modelli che ti servono (per V-RMBG 3.0
-   c'è anche `scarica_vrmbg.ps1`).
+3. In MONOMATTE: **`⚙`** → incolla il token → **Salva** → **Download** sui modelli che ti servono.
 
 ## Cosa esce (accanto al video originale)
 
@@ -220,9 +237,9 @@ Verificato in Nuke 13.2 su un matte 4K di prova: 289 frame, TC 01:00:00:00, valo
   riallineati con il flusso ottico (OpenCV DIS). Dove l'immagine è ferma non sposta nulla; dove c'è un'occlusione o un
   movimento veloce scarta i vicini incoerenti, evitando scie. Su un test verticale 1080×1920 il tremolio sui capelli
   cala di oltre il 50%.
-- **Warmup** (10): iterazioni di MatAnyone sul frame di riferimento prima di partire.
-- **Erode / Dilate** di *Avanzate*: su MatAnyone puliscono la maschera iniziale (su dettagli piccoli come le lenti
-  conviene `0 / 0`); su ViTMatte e SDMatte controllano il trimap (bordi scuri su scuro come lente/montatura `2–4 px`,
+- **Warmup** (10): iterazioni di MatAnyone-E sul frame di riferimento prima di partire.
+- **Erode / Dilate** di *Avanzate*: su MatAnyone-E puliscono la maschera iniziale (su dettagli piccoli come le lenti
+  conviene `0 / 0`); su ViTMatte controllano il trimap (bordi scuri su scuro come lente/montatura `2–4 px`,
   capelli/peli `8–12 px`).
 - **Risoluzione di lavoro**: *Nativa* = qualità massima. In 4K con poca VRAM usa *1440p*, circa due volte più veloce.
   Il matte esce comunque alla risoluzione piena del sorgente.
@@ -231,13 +248,13 @@ Verificato in Nuke 13.2 su un matte 4K di prova: 289 frame, TC 01:00:00:00, valo
 
 ## VRAM
 
-Nuke e altre app GPU possono tenere occupati 9–11 GB. MatAnyone-E in 4K nativo ne vuole circa 6–9, SDMatte ~10. L'app
+Nuke e altre app GPU possono tenere occupati 9–11 GB. MatAnyone-E in 4K nativo ne vuole circa 6–9. L'app
 avvisa quando la VRAM libera è poca: chiudi le altre app GPU o abbassa la *Risoluzione*. Durante lo scontorno SAM 3
 viene spostato in RAM.
 
 ## Limiti da sapere
 
-- **Chi entra in campo dopo il frame di riferimento non viene scontornato** da MatAnyone, che segue solo chi è nella
+- **Chi entra in campo dopo il frame di riferimento non viene scontornato** da MatAnyone-E, che segue solo chi è nella
   maschera iniziale: scegli un frame in cui ci sono tutti, oppure fai due passate e uniscile in Nuke.
 - **Stacchi di montaggio nello stesso file**: conviene dividere il file per inquadratura.
 - Cambi di risoluzione o di frame rate a metà file non sono gestiti.
@@ -250,20 +267,19 @@ viene spostato in RAM.
 
 | Opzione | Effetto |
 |---|---|
-| `--engine matanyone_e\|matanyone2\|sam3\|vitmatte\|sam3_vitmatte\|sdmatte\|sam3_sdmatte\|vrmbg3` | motore (`sam3` esporta `<nome>_sam.mov`, `vitmatte`/`sdmatte` raffinano `_sam.mov` senza SAM 3, gli altri `<nome>_mask.mov`) |
-| `--sam-video scena01_sam.mov` | Roto SAM in ingresso per `vitmatte`/`sdmatte` (default: `<nome>_sam.mov` accanto al video) |
+| `--engine matanyone_e\|sam3\|vitmatte\|sam3_vitmatte` | motore (`sam3` esporta `<nome>_sam.mov`, `vitmatte` raffina `_sam.mov` senza SAM 3, gli altri `<nome>_mask.mov`) |
+| `--sam-video scena01_sam.mov` | Roto SAM in ingresso per `vitmatte` (default: `<nome>_sam.mov` accanto al video) |
 | `--prompt person`, `--threshold 0.5` | rilevamento SAM 3 |
 | `--ref 48` | frame di riferimento |
 | `--mask maschera.png` | salta SAM 3 |
-| `--keyframe 80:mask_f80.png` | keyframe aggiuntivo (ripetibile; con `sam3`, `sam3_vitmatte`, `sam3_sdmatte`) |
+| `--keyframe 80:mask_f80.png` | keyframe aggiuntivo (ripetibile; con `sam3` e `sam3_vitmatte`) |
 | `--work native\|1440\|1080\|720` | risoluzione di lavoro |
 | `--stabilize 0\|1\|2\|3` | anti-flicker (default `2`, `0` = spento) |
 | `--export-unfiltered` | esporta anche la copia `_senza_filtro.mov` |
 | `--out <cartella>` | cartella di uscita (default: accanto al video originale) |
 | `--close-gaps 0` | chiude fessure strette nella maschera iniziale (px a piena risoluzione) |
 | `--warmup`, `--erode`, `--dilate`, `--keep-png` | come in *Avanzate* |
-| `--trimap-adaptive 0`, `--trimap-min-band 2`, `--trimap-core-max 45`, `--no-trimap-clamp` | parametri trimap di ViTMatte/SDMatte |
-| `--transparent` | SDMatte: oggetto trasparente (vetro, lenti, veli) |
+| `--trimap-adaptive 0`, `--trimap-min-band 2`, `--trimap-core-max 45`, `--no-trimap-clamp` | parametri trimap di ViTMatte |
 
 Senza click, la CLI prende tutte le persone trovate. Un file in errore non ferma il lotto.
 
@@ -292,7 +308,9 @@ Cosa succede con *Aggiorna e riavvia*:
    `_backup\v<vecchia>_<data>\` (tiene gli ultimi 3), sostituisce e rimuove solo i file del programma elencati nel
    manifest;
 4. se sono cambiati `requirements.txt` o `install.ps1` rilancia `install.ps1`; se fallisce, rimette tutto com'era;
-5. riapre MONOMATTE, che mostra «MONOMATTE aggiornato a vX.Y.Z». Il resoconto è in `_update\update_log.txt`.
+5. riapre MONOMATTE con `MONOMATTE.exe`, che mostra «MONOMATTE aggiornato a vX.Y.Z». Il resoconto è in
+   `_update\update_log.txt`. Se `MONOMATTE.exe` è ancora in uso viene rinominato `MONOMATTE.exe.old-<data>` e
+   sostituito; la copia vecchia si cancella al primo avvio.
 
 Non vengono mai toccati: `.venv\`, `models\`, `output\`, `temp\`, `third_party\`, `.tools\`, `_update\`, `_backup\`,
 `config.json`, `monomatte.log`. Con un export in corso l'aggiornamento non parte: MONOMATTE chiede di riprovare a
@@ -312,25 +330,32 @@ La finestra **`⚙`** scrive `config.json` da sola. A mano si possono usare ques
 | Chiave | Effetto |
 |---|---|
 | `models_dir` | cartella dei pesi (default `MONOMATTE\models`) |
-| `sam3_checkpoint`, `matanyone2_checkpoint`, `matanyone_e_checkpoint`, `vitmatte_model`, `sdmatte_model`, `vrmbg_model` | percorso esplicito di un singolo modello |
+| `sam3_checkpoint`, `matanyone_e_checkpoint`, `vitmatte_model` | percorso esplicito di un singolo modello |
 | `vitmatte_repo` | repository Hugging Face di ViTMatte |
-| `comfyui_dir` | cartella di un'installazione ComfyUI che ha già i pesi di SAM 3 / MatAnyone 2 (usata solo con `models_dir` di default) |
+| `comfyui_dir` | cartella di un'installazione ComfyUI che ha già i pesi di SAM 3 (usata solo con `models_dir` di default) |
 | `output_dir`, `work_dir` | anteprime e file di servizio / file temporanei |
 | `port`, `proxy_max_side` | porta del server locale / lato massimo del proxy del viewer |
 | `update_check`, `update_skip`, `update_prerelease` | controllo aggiornamenti, versione saltata, accetta anche le pre-release |
 
 Variabili d'ambiente: `MONOMATTE_MODELS_DIR`, `MONOMATTE_COMFYUI_DIR`, `MONOMATTE_UPDATE_CHECK=0` (niente controllo
-aggiornamenti), `MONOMATTE_BROWSER=1` (apre nel browser).
+aggiornamenti), `MONOMATTE_BROWSER=1` (apre nel browser), `MONOMATTE_NO_MODEL_CLEANUP=1` (non cancella i pesi dei
+motori tolti).
 
 ## Cartelle
 
+- `MONOMATTE.exe`: avvio (e installazione dell'ambiente). Il sorgente è in `launcher\` (C# 5, compilato con il
+  `csc.exe` di .NET Framework 4 da `tools\build_launcher.py`; in una copia di sviluppo `tools\build_launcher.py --dev`
+  lo crea nella cartella principale).
 - `monomatte\`: codice dell'app (video, SAM 3, motori, pipeline, export ProRes, aggiornamenti).
-- `tools\`: `apply_update.py` (installa gli aggiornamenti), `build_release.py` e `release.py` (pubblicazione).
-- `third_party\`: codice di MatAnyone-E, MatAnyone 2, SAM 3 e SDMatte, scaricato da `install.ps1` (non modificato).
-- `models\`: pesi. `output\`: anteprime e maschere di servizio. `temp\`: file di lavoro, svuotata a ogni avvio.
+- `tools\`: `apply_update.py` (installa gli aggiornamenti), `build_release.py` e `release.py` (pubblicazione),
+  `build_launcher.py` e `make_icon.py` (exe e icona).
+- `third_party\`: codice di MatAnyone-E e SAM 3, scaricato da `install.ps1` (non modificato).
+- `models\`: pesi. `output\`: anteprime e maschere di servizio. `temp\`: file di lavoro, svuotata a ogni avvio
+  (tranne `avvio.log`).
 - `_update\`, `_backup\`: download e copie di sicurezza degli aggiornamenti. `.tools\`: ffmpeg e uv (se non era già
   installato).
-- `monomatte.log`: log dell'app.
+- `monomatte.log`: log dell'app. `temp\avvio.log`: log di `MONOMATTE.exe` e dell'avvio. `install_log.txt`: log
+  dell'installazione dell'ambiente.
 - `tests\`: collaudi. `docs\`: questo manuale, le istruzioni di rilascio e gli screenshot.
 
 ## Collaudi (`tests\`)
@@ -342,7 +367,10 @@ Le clip private usate da alcuni collaudi non sono nel repository: si indicano co
 |---|---|
 | `test_updater.py` | logica degli aggiornamenti senza rete: versioni, pacchetto, download verificato, estrazione sicura, installazione con backup, rollback |
 | `test_update_e2e.py` | aggiornamento completo con l'app vera e un finto GitHub: finestra, download, installazione, riavvio |
-| `check_github_update.py` | dopo ogni release: la stessa prova con la release vera su GitHub, più pacchetto uguale al tag e fine riga di `.bat`/`.ps1` |
+| `check_github_update.py` | dopo ogni release: la stessa prova con la release vera su GitHub, più pacchetto uguale al tag, fine riga di `install.ps1` e presenza di `MONOMATTE.exe` nello zip e tra gli asset |
+| `test_launcher.py` | `MONOMATTE.exe` vero su una cartella di prova: installazione (anche fallita e ripresa), collegamenti, voce di disinstallazione, avvio dell'app senza console, secondo avvio senza doppioni, disinstallazione |
+| `test_update_migrazione.py` | una 0.1.0 avviata dal `.bat` si aggiorna dall'app alla versione corrente e si riapre con `MONOMATTE.exe`, con collegamenti e voce creati |
+| `test_cleanup_modelli.py` | cancellazione dei pesi dei motori tolti: solo cartelle locali, mai collegamenti, copie di sviluppo o cartelle di rete |
 | `check_install_thirdparty.py [--solo-ffmpeg]` | `install.ps1` su un PC nuovo: codice dei modelli identico ai commit fissati, uv portatile, ffmpeg verificato (encoder ProRes e x264) |
 | `test_ffmpeg_lookup.py` | senza ffmpeg nel PATH l'app usa quello in `.tools\ffmpeg`; senza nessun ffmpeg dà un messaggio chiaro |
 | `test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |
@@ -353,7 +381,7 @@ Le clip private usate da alcuni collaudi non sono nel repository: si indicano co
 | `test_roi_kf_vitmatte.py` | `read_frames_exact`, `AutoROI`, keyframe multipli SAM 3 e `SAM 3 → ViTMatte` su lenti e attore |
 | `diag_remove.py` | i click `+`/`−` cambiano solo la zona cliccata |
 | `test_trimap_params.py` | trimap parametrico: identico al precedente con i default, effetto di banda adattiva, banda minima e nucleo max |
-| `test_trimap_view.py [--sdmatte]` | vista **Trimap**, controlli dedicati, ricalcolo live di ViTMatte e (con `--sdmatte`) inferenza SDMatte |
+| `test_trimap_view.py` | vista **Trimap**, controlli dedicati e ricalcolo live di ViTMatte |
 | `server_smoke.py` | server vero: pagina, API, secondo avvio, chiusura e porta libera |
 | `test_models_settings.py` | gestore modelli, download HTTP atomico, errori 404/gated, cartella NAS e finestra Impostazioni |
 | `test_zoom_cdp.py` | zoom con la rotella, pan, coordinate dei click e reset (Edge headless) |
