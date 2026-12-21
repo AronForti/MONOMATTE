@@ -23,8 +23,8 @@ gratuiti.
 - Windows 10 o 11 a 64 bit (su Windows 10 serve Microsoft Edge WebView2 Runtime, di solito già presente).
 - Scheda video **NVIDIA** con driver aggiornato (serve CUDA 12.8). Provato su RTX 4060 Ti 16 GB; MatAnyone-E in 4K
   nativo usa fino a ~9 GB di VRAM.
-- Spazio su disco: circa 8 GB per l'ambiente (Python e PyTorch) più i modelli. SAM 3 (3,4 GB) e ViTMatte (0,4 GB)
-  bastano per iniziare; MatAnyone-E (0,14 GB) è facoltativo.
+- Spazio su disco: circa 8 GB per l'ambiente (Python e PyTorch; meno di 1 GB se PyTorch è già sul PC) più i modelli.
+  SAM 3 (3,4 GB) e ViTMatte (0,4 GB) bastano per iniziare; MatAnyone-E (0,14 GB) è facoltativo.
 - Internet al primo avvio, per l'installazione e i modelli.
 - Un account gratuito su [Hugging Face](https://huggingface.co), per scaricare SAM 3.
 
@@ -36,14 +36,17 @@ gratuiti.
    **Esegui comunque**: il programma non ha una firma digitale a pagamento, per questo Windows lo segnala.
 3. Premi **Installa**. MONOMATTE si installa in `%LOCALAPPDATA%\Programs\MONOMATTE` (non servono permessi di
    amministratore), crea il collegamento **MONOMATTE** sul Desktop e nel menu Start, poi prepara da solo Python 3.12,
-   PyTorch, ffmpeg e il codice dei modelli, con una finestra di avanzamento: circa 8 GB, da 10 minuti a mezz'ora
-   secondo la connessione. Se si interrompe, premi **Riprova** (o riapri MONOMATTE): riprende da dove si era
-   fermata. Alla fine MONOMATTE si apre da solo.
+   PyTorch e ffmpeg, con una finestra di avanzamento: circa 4 GB da scaricare, da 10 minuti a mezz'ora secondo la
+   connessione. Se sul PC ci sono già PyTorch 2.8 (CUDA 12.8) o ffmpeg adatti, per esempio da ComfyUI, usa quelli
+   e non li riscarica. Se si interrompe, premi **Riprova** (o riapri MONOMATTE): riprende da dove si era fermata.
+   Alla fine MONOMATTE si apre da solo.
 4. Dalla volta dopo aprilo dal collegamento **MONOMATTE**: parte in pochi secondi, senza finestre nere. Il file
    `MONOMATTE.exe` scaricato puoi cancellarlo; se lo riapri, apre l'installazione che hai già.
-5. Nell'app apri **⚙** in alto a destra: incolla il token Hugging Face, premi **Salva**, poi **Download** su SAM 3 e
-   sui motori che ti servono. Se in ufficio c'è una cartella condivisa con i modelli, indicala in *Cartella modelli*
-   e salti i download.
+5. Alla prima apertura MONOMATTE ti fa scegliere i modelli (l'installazione non ne scarica nessuno): **SAM 3** serve
+   sempre, **ViTMatte** è già spuntato, **MatAnyone-E** è a scelta. Incolla il token Hugging Face (vedi sotto) e premi
+   **Scarica i modelli scelti**. Se in ufficio c'è una cartella condivisa con i modelli, indicala in *Cartella dei
+   modelli* e premi **Applica**: quelli che ci sono già non si scaricano. Puoi anche premere **Più tardi** e
+   scaricarli dopo da **⚙** in alto a destra.
 
 Per disinstallarlo: **Impostazioni → App → App installate → MONOMATTE → Disinstalla**. Vengono tolti il programma,
 l'ambiente Python e i modelli nella cartella di MONOMATTE; gli export accanto ai video e le anteprime in `output\`
@@ -58,8 +61,8 @@ nel menu Start si creano da soli.
 1. Crea un account su [huggingface.co](https://huggingface.co) e chiedi l'accesso a
    [facebook/sam3](https://huggingface.co/facebook/sam3).
 2. Crea un token di tipo **Read** in [Settings → Access Tokens](https://huggingface.co/settings/tokens).
-3. In MONOMATTE: **⚙** → *Token Hugging Face* → incolla → **Salva**. Resta salvato sul tuo PC, mai nella cartella
-   del programma.
+3. In MONOMATTE: incollalo nella finestra della prima apertura, oppure **⚙** → *Token Hugging Face* → incolla →
+   **Salva**. Resta salvato sul tuo PC, mai nella cartella del programma.
 
 ![Impostazioni: cartella modelli, token Hugging Face, modelli e aggiornamenti](docs/img/impostazioni.png)
 
@@ -131,16 +134,17 @@ Quando esce una versione nuova MONOMATTE se ne accorge all'avvio (e ogni 6 ore) 
 > ⚠️ MatAnyone-E si può usare solo per lavori **non commerciali**: per un lavoro commerciale serve un accordo con
 > S-Lab/NTU. Prima di usare un modello su un lavoro commerciale leggi la sua licenza.
 
-Il codice dei modelli non è incluso in questo repository: l'installazione lo scarica dai repository ufficiali
+Il codice dei motori non è incluso in questo repository: l'installazione lo scarica dai repository ufficiali
 ([MatAnyone-E](https://github.com/Shuyun-Wang/MatAnyone-E), [SAM 3](https://github.com/facebookresearch/sam3)) a
-versioni fissate; i pesi si scaricano dall'app. Anche ffmpeg (build ufficiale [gyan.dev](https://www.gyan.dev/ffmpeg/builds/),
-licenza GPL v3) viene scaricato dall'installazione.
+versioni fissate; i pesi dei modelli si scaricano dall'app. Anche ffmpeg (build ufficiale [gyan.dev](https://www.gyan.dev/ffmpeg/builds/),
+licenza GPL v3) viene scaricato dall'installazione, se sul PC non ce n'è già uno adatto.
 
 ## Problemi comuni
 
 | Problema | Cosa fare |
 |---|---|
-| «Modello SAM 3 non scaricato» | **⚙** → token Hugging Face → **Download** su SAM 3 |
+| «Modello SAM 3 non scaricato» | **⚙** → token Hugging Face → **Download** su SAM 3 (o riapri MONOMATTE: la finestra della prima apertura torna finché manca SAM 3) |
+| All'avvio compare di nuovo la finestra di installazione | MONOMATTE usava PyTorch o ffmpeg di un altro programma (per esempio ComfyUI) che nel frattempo li ha tolti o cambiati: li prepara di nuovo da solo |
 | «Windows ha protetto il PC» al primo doppio clic su `MONOMATTE.exe` | **Ulteriori informazioni** → **Esegui comunque**. Se l'antivirus lo blocca, chiedi ad Aron |
 | L'installazione si ferma con un errore | controlla la connessione e premi **Riprova** (o riapri MONOMATTE); il dettaglio è in **Apri registro** |
 | L'installazione si ferma al «Controllo» con un errore su una DLL (es. `c10.dll`, `fbgemm.dll`) | installa [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) e premi **Riprova** |

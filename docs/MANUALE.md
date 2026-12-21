@@ -39,16 +39,42 @@ Lo stesso `MONOMATTE.exe` fa da installatore e da avvio:
 - **Nella cartella di MONOMATTE** (senza pacchetto, è quello dei collegamenti): se l'ambiente Python non è pronto
   lancia `install.ps1` in una finestra di avanzamento, poi apre l'app. `install.ps1` scarica uv, Python 3.12,
   PyTorch 2.8 con CUDA 12.8, le dipendenze di `requirements.txt` (versioni fissate), ffmpeg 8.1.2 (build ufficiale
-  gyan.dev, impronta SHA-256 verificata, in `.tools\ffmpeg\`) e il codice dei modelli dai repository ufficiali a
-  commit fissati. Circa 8 GB; il resoconto è in `install_log.txt`. A installazione completata scrive
+  gyan.dev, impronta SHA-256 verificata, in `.tools\ffmpeg\`) e il codice dei motori dai repository ufficiali a
+  commit fissati. Circa 4 GB da scaricare, 8 GB su disco; il resoconto è in `install_log.txt`. I pesi dei modelli
+  non si scaricano qui: li scegli alla prima apertura (vedi sotto). A installazione completata scrive
   `.venv\.monomatte-ok`: se manca (installazione interrotta), **Riprova** o l'avvio successivo la riprendono.
-  MONOMATTE usa il proprio ffmpeg e, se manca, quello nel PATH.
+- **PyTorch e ffmpeg già sul PC**: prima di scaricare, `install.ps1` li cerca.
+  - *PyTorch*: `tools\pytorch_condiviso.py` cerca sui dischi fissi (circa 25 secondi al massimo) un ambiente Python
+    con la stessa PyTorch 2.8.0 + CUDA 12.8 per Python 3.12, per esempio ComfyUI o un'altra copia di MONOMATTE. Se
+    la trova la collega senza copiarla (collegamenti in `.venv\monomatte-pytorch\`), uv scarica solo le piccole
+    librerie da cui dipende e un `import torch` di prova conferma che funziona; altrimenti la scarica come sempre.
+    MONOMATTE non scrive mai nella cartella dell'altro programma: le cache di Python vanno in
+    `.venv\monomatte-pycache\`.
+  - *ffmpeg*: va bene quello nel PATH se accanto c'è ffprobe, è la versione 6 o più recente e ha gli encoder ProRes
+    (`prores_ks`) e H.264 (`libx264`); la cartella scelta è in `.tools\ffmpeg-esterno.txt`. MONOMATTE usa, in
+    ordine, la copia fissata in `.tools\ffmpeg\`, quella scelta, quella nel PATH.
+  - A ogni avvio `MONOMATTE.exe` controlla che PyTorch e ffmpeg presi da un altro programma ci siano ancora: se li
+    ha tolti o cambiati, rifà l'installazione da solo. Per scaricare sempre le versioni proprie:
+    `MONOMATTE_NO_PYTORCH_CONDIVISA=1` e `MONOMATTE_NO_FFMPEG_ESTERNO=1` prima di lanciare `install.ps1`.
 - **Disinstallazione** da *Impostazioni → App → App installate → MONOMATTE*: chiede conferma (con lo spazio dei
   modelli), toglie i file del programma, `.venv\`, `.tools\`, `third_party\`, `models\`, `temp\`, `_update\`,
   `_backup\`, i collegamenti e la voce. Lascia `output\` e gli export accanto ai video. Rifiuta se MONOMATTE è aperto
   o se la cartella è una copia di sviluppo (`.git`).
 - Chi aveva la 0.1.0 (cartella estratta dallo zip con `Avvia_MONOMATTE.bat`) aggiorna dall'app: la cartella resta
   dov'è, al posto del `.bat` arriva `MONOMATTE.exe` e al primo avvio crea collegamenti e voce di disinstallazione.
+
+## Prima apertura: scegli i modelli
+
+Finché manca SAM 3, all'apertura compare **Benvenuto // Scegli i modelli**:
+
+- **01 // Cartella dei modelli**: come in Impostazioni; se indichi una cartella condivisa che ha già dei modelli, la
+  scelta propone solo quelli che mancano.
+- **02 // Token Hugging Face**: serve solo per SAM 3; incollato qui si salva sul PC prima dei download.
+- **03 // Modelli da scaricare**: SAM 3 (obbligatorio) e ViTMatte già spuntati, MatAnyone-E a scelta (licenza non
+  commerciale), con il totale da scaricare e lo spazio libero.
+- **Scarica i modelli scelti** li scarica uno dopo l'altro, prima i più piccoli. Con SAM 3 pronto e nessun errore la
+  finestra si chiude; se un download non riesce resta aperta con il motivo. **Più tardi** (o `Esc`) la chiude: torna
+  al prossimo avvio finché manca SAM 3. `MONOMATTE_NO_WELCOME=1` non la mostra mai.
 
 ## Impostazioni (`⚙`)
 
@@ -339,7 +365,8 @@ La finestra **`⚙`** scrive `config.json` da sola. A mano si possono usare ques
 
 Variabili d'ambiente: `MONOMATTE_MODELS_DIR`, `MONOMATTE_COMFYUI_DIR`, `MONOMATTE_UPDATE_CHECK=0` (niente controllo
 aggiornamenti), `MONOMATTE_BROWSER=1` (apre nel browser), `MONOMATTE_NO_MODEL_CLEANUP=1` (non cancella i pesi dei
-motori tolti).
+motori tolti), `MONOMATTE_NO_WELCOME=1` (niente finestra «Scegli i modelli»); per `install.ps1`
+`MONOMATTE_NO_PYTORCH_CONDIVISA=1` e `MONOMATTE_NO_FFMPEG_ESTERNO=1` (scarica sempre PyTorch e ffmpeg propri).
 
 ## Cartelle
 
@@ -347,13 +374,15 @@ motori tolti).
   `csc.exe` di .NET Framework 4 da `tools\build_launcher.py`; in una copia di sviluppo `tools\build_launcher.py --dev`
   lo crea nella cartella principale).
 - `monomatte\`: codice dell'app (video, SAM 3, motori, pipeline, export ProRes, aggiornamenti).
-- `tools\`: `apply_update.py` (installa gli aggiornamenti), `build_release.py` e `release.py` (pubblicazione),
-  `build_launcher.py` e `make_icon.py` (exe e icona).
+- `tools\`: `apply_update.py` (installa gli aggiornamenti), `pytorch_condiviso.py` (PyTorch già sul PC, lo usa
+  `install.ps1`), `build_release.py` e `release.py` (pubblicazione), `build_launcher.py` e `make_icon.py` (exe e
+  icona).
 - `third_party\`: codice di MatAnyone-E e SAM 3, scaricato da `install.ps1` (non modificato).
 - `models\`: pesi. `output\`: anteprime e maschere di servizio. `temp\`: file di lavoro, svuotata a ogni avvio
   (tranne `avvio.log`).
-- `_update\`, `_backup\`: download e copie di sicurezza degli aggiornamenti. `.tools\`: ffmpeg e uv (se non era già
-  installato).
+- `_update\`, `_backup\`: download e copie di sicurezza degli aggiornamenti. `.tools\`: ffmpeg e uv (se non erano
+  già sul PC; `ffmpeg-esterno.txt` indica il ffmpeg del PC usato). In `.venv\`, con PyTorch condivisa:
+  `monomatte-pytorch\` (collegamenti), `monomatte-pycache\` e `.monomatte-pytorch-condiviso`.
 - `monomatte.log`: log dell'app. `temp\avvio.log`: log di `MONOMATTE.exe` e dell'avvio. `install_log.txt`: log
   dell'installazione dell'ambiente.
 - `tests\`: collaudi. `docs\`: questo manuale, le istruzioni di rilascio e gli screenshot.
@@ -371,7 +400,10 @@ Le clip private usate da alcuni collaudi non sono nel repository: si indicano co
 | `test_launcher.py` | `MONOMATTE.exe` vero su una cartella di prova: installazione (anche fallita e ripresa), collegamenti, voce di disinstallazione, avvio dell'app senza console, secondo avvio senza doppioni, disinstallazione |
 | `test_update_migrazione.py` | una 0.1.0 avviata dal `.bat` si aggiorna dall'app alla versione corrente e si riapre con `MONOMATTE.exe`, con collegamenti e voce creati |
 | `test_cleanup_modelli.py` | cancellazione dei pesi dei motori tolti: solo cartelle locali, mai collegamenti, copie di sviluppo o cartelle di rete |
-| `check_install_thirdparty.py [--solo-ffmpeg]` | `install.ps1` su un PC nuovo: codice dei modelli identico ai commit fissati, uv portatile, ffmpeg verificato (encoder ProRes e x264) |
+| `check_install_thirdparty.py [--solo-ffmpeg]` | `install.ps1` su un PC nuovo: codice dei motori identico ai commit fissati, uv portatile, ffmpeg verificato (encoder ProRes e x264) |
+| `test_pytorch_condiviso.py [--solo-finti]` | PyTorch già sul PC: ricerca, collegamento, prova, scollegamento (anche da `install.ps1`) senza toccare l'altro ambiente; con la PyTorch vera della copia di sviluppo |
+| `test_benvenuto_modelli.py` | finestra della prima apertura «Scegli i modelli»: funzioni con download finti e pagina vera in Edge headless (porte 7898/9238) |
+| `check_install_condivisa.py` | installazione vera con l'installatore in una cartella temporanea, con PyTorch e ffmpeg presi dal PC, avvio e disinstallazione (porta 7899) |
 | `test_ffmpeg_lookup.py` | senza ffmpeg nel PATH l'app usa quello in `.tools\ffmpeg`; senza nessun ffmpeg dà un messaggio chiaro |
 | `test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |
 | `make_readme_screenshots.py [--stage-dir X:\MONOMATTE]` | rigenera gli screenshot del README in `docs\img\`: installazione di prova temporanea (default `D:\MONOMATTE`) con SAM 3 e ViTMatte collegati, finto GitHub; nessuna immagine viene salvata se nella pagina compaiono percorsi di questo PC |

@@ -1,5 +1,5 @@
 """Collaudo di install.ps1 senza toccare l'ambiente vero:
-  1. -ThirdPartyOnly scarica il codice dei 4 modelli (archivi GitHub a commit fissi) in una cartella temporanea;
+  1. -ThirdPartyOnly scarica il codice dei 2 motori (archivi GitHub a commit fissi) in una cartella temporanea;
      ogni file deve essere identico al blob git del commit fissato nei clone di third_party/ (stesso elenco,
      stesso SHA-1 di git) e deve esserci il marcatore .monomatte-commit;
   2. un secondo lancio non riscarica nulla (marcatori già presenti);
@@ -101,13 +101,13 @@ def main() -> int:
         print(f"\n{ok}/{len(RESULTS)} controlli superati")
         return 0 if ok == len(RESULTS) else 1
     pins = pinned_commits()
-    check("install.ps1 fissa 4 repository di terze parti", len(pins) == 4, ", ".join(pins))
+    check("install.ps1 fissa 2 repository di terze parti", len(pins) == 2, ", ".join(pins))
     tmp = Path(tempfile.mkdtemp(prefix="mm_tp_check_"))
     try:
         tp = tmp / "third_party"
         t0 = time.time()
         r = run_ps("-ThirdPartyOnly", "-ThirdPartyDir", str(tp))
-        check("download del codice dei modelli", r.returncode == 0,
+        check("download del codice dei motori", r.returncode == 0,
               f"{time.time() - t0:.0f} s" + ("" if r.returncode == 0 else f" | {r.stdout[-400:]} {r.stderr[-400:]}"))
         for name, (repo, commit) in pins.items():
             clone = ROOT / "third_party" / name

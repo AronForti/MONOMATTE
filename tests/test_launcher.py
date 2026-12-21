@@ -11,14 +11,17 @@ qualche secondo.
   3. MONOMATTE.exe installato: finestra di installazione riuscita, poi l'app parte senza console (figlia dell'exe);
   4. secondo avvio con l'app aperta: esce subito, niente doppione;
   5. chiusura dell'app: anche MONOMATTE.exe termina;
+  5b. PyTorch o ffmpeg presi da un altro programma e poi spariti: l'avvio rifà l'installazione;
   6. installatore di nuovo: riconosce l'installazione e apre direttamente quella;
   7. disinstallazione: cartella, collegamenti e voce tolti, la copia temporanea dell'exe si cancella da sola;
+     un collegamento (junction) a una PyTorch condivisa si toglie senza toccare la cartella dell'altro programma;
   8. rifiuti: disinstallare una copia di sviluppo (git), exe senza pacchetto fuori dalla cartella di MONOMATTE.
 
 Chiude solo i processi avviati dal collaudo (per PID). Uso: .venv\\Scripts\\python.exe tests\\test_launcher.py
 """
 from __future__ import annotations
 
+import _winapi
 import os
 import shutil
 import subprocess
@@ -209,6 +212,47 @@ def main() -> int:
             code = None
         check("app chiusa: anche MONOMATTE.exe termina", code is not None and not harness.port_open(PORT), f"exit={code}")
 
+        # 5b. PyTorch o ffmpeg di un altro programma spariti: l'avvio rifà l'installazione
+        other = tmp / "altro_programma" / "Lib" / "site-packages"
+        (other / "torch").mkdir(parents=True)
+        (other / "torch" / "__init__.py").write_text("# PyTorch di un altro programma\n", encoding="utf-8")
+        shim = inst / ".venv" / "monomatte-pytorch"
+        shim.mkdir(parents=True)
+        _winapi.CreateJunction(str(other / "torch"), str(shim / "torch"))     # come tools/pytorch_condiviso.py
+        info = inst / ".venv" / ".monomatte-pytorch-condiviso"
+        ff_ext = inst / ".tools" / "ffmpeg-esterno.txt"
+        ff_ext.parent.mkdir(parents=True, exist_ok=True)
+
+        def reinstall_run(label: str, expect: str) -> None:
+            before = (inst / "install_log.txt").read_text(encoding="utf-8", errors="replace").count(
+                "MONOMATTE.exe: installazione")
+            lp = subprocess.Popen([str(inst_exe), "--silenzioso"], env=env_ok)
+            started.append(lp.pid)
+            ok_up = harness.wait_up(PORT, lp, 180)
+            log_txt2 = (inst / "install_log.txt").read_text(encoding="utf-8", errors="replace")
+            avvio_txt2 = avvio.read_text(encoding="utf-8", errors="replace") if avvio.is_file() else ""
+            check(label, ok_up and log_txt2.count("MONOMATTE.exe: installazione") == before + 1
+                  and expect in avvio_txt2 and (inst / ".venv" / ".monomatte-ok").is_file(),
+                  next((ln for ln in avvio_txt2.splitlines() if expect in ln), avvio_txt2[-160:]))
+            for k in psutil.Process(lp.pid).children():
+                harness.kill_tree(k.pid)
+            try:
+                lp.wait(30)
+            except subprocess.TimeoutExpired:
+                pass
+
+        info.write_text(f"site={other}\ncontrolla={other / 'torch-2.8.0+cu128.dist-info'}\n"
+                        f"controlla={other / 'torch'}\n", encoding="utf-8")
+        reinstall_run("PyTorch condivisa sparita: l'avvio rifà l'installazione, poi apre l'app",
+                      "La PyTorch che MONOMATTE usava")
+        info.write_text(f"site={other}\ncontrolla={other / 'torch'}\n", encoding="utf-8")   # c'è: va bene
+        ff_ext.write_text(str(tmp / "ffmpeg_tolto"), encoding="utf-8")
+        reinstall_run("ffmpeg del PC sparito: l'avvio rifà l'installazione, poi apre l'app",
+                      "Il ffmpeg del PC che MONOMATTE usava")
+        ff_ext.unlink()               # install.ps1 vero li riscrive o li toglie; quello finto no
+        info.unlink()
+        check("app chiusa dopo le reinstallazioni", wait_gone(inst_exe, 30) and not harness.port_open(PORT))
+
         # 6. installatore di nuovo: apre l'installazione esistente
         r3 = subprocess.run([str(download), "--silenzioso"], env=env_ok, timeout=60)
         up2 = harness.wait_up(PORT, None, 120)
@@ -230,6 +274,8 @@ def main() -> int:
               f"exit={r4.returncode} resto={[p.name for p in inst.iterdir()] if inst.exists() else []}")
         check("disinstallazione: collegamenti e voce «App installate» tolti",
               not desk.exists() and not start.exists() and reg_values() is None)
+        check("disinstallazione: la PyTorch dell'altro programma collegata con una junction resta intatta",
+              (other / "torch" / "__init__.py").is_file())
         t0 = time.time()
         temp_copies: list = []
         while time.time() - t0 < 20:

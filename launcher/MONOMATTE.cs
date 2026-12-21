@@ -621,9 +621,10 @@ namespace Monomatte
             where.Margin = new Padding(0, 10, 0, 10);
             col.Controls.Add(where);
             Label info = Theme.MakeLabel(
-                "Dopo la copia dei file scarica Python, PyTorch, ffmpeg e il codice dei modelli: circa 8 GB, " +
-                "da 10 a 30 minuti secondo la connessione. Crea un collegamento sul Desktop e nel menu Start; " +
-                "si disinstalla da Impostazioni > App installate.", 9.75f, FontStyle.Regular, Theme.Muted);
+                "Dopo la copia dei file prepara Python, PyTorch e ffmpeg: se sono già sul PC nella versione giusta " +
+                "(per esempio da ComfyUI) usa quelli, altrimenti li scarica, circa 4 GB, da 10 a 30 minuti secondo " +
+                "la connessione. I modelli li scegli dopo, alla prima apertura. Crea un collegamento sul Desktop e " +
+                "nel menu Start; si disinstalla da Impostazioni > App installate.", 9.75f, FontStyle.Regular, Theme.Muted);
             info.MaximumSize = new Size(560, 0);
             col.Controls.Add(info);
 
@@ -659,7 +660,7 @@ namespace Monomatte
                 DriveInfo drive = new DriveInfo(Path.GetPathRoot(dir));
                 if (drive.AvailableFreeSpace < 15L * 1073741824)
                     w.Add("Spazio libero su " + drive.Name.TrimEnd('\\') + ": " + Util.FormatGb(drive.AvailableFreeSpace) +
-                          ". Ne servono almeno 15 GB (ambiente Python e modelli).");
+                          ". Ne servono almeno 15 GB (ambiente Python ora, modelli alla prima apertura).");
             }
             catch (Exception) { }
             if (!File.Exists(Path.Combine(Environment.SystemDirectory, "nvidia-smi.exe")))
@@ -703,10 +704,22 @@ namespace Monomatte
             string py = pyEnv ?? Path.Combine(dir, @".venv\Scripts\python.exe");
             string ok = (pyEnv != null && Util.Env("MONOMATTE_INSTALL_PS1") == null)
                 ? pyEnv : Path.Combine(dir, @".venv\.monomatte-ok");
+            string reason = null;
+            if (ok != pyEnv && File.Exists(ok))
+            {
+                // PyTorch o ffmpeg presi da un altro programma: se nel frattempo li ha tolti o cambiati, si rifà
+                // l'installazione (install.ps1 li riscarica o ne trova altri).
+                reason = Shared.Missing(dir);
+                if (reason != null)
+                {
+                    Log.Write(reason);
+                    try { File.Delete(ok); } catch (Exception) { }
+                }
+            }
             if (!File.Exists(ok))
             {
                 Log.Write("ambiente Python da preparare (" + ok + " assente)");
-                using (InstallForm f = new InstallForm(dir, ok))
+                using (InstallForm f = new InstallForm(dir, ok, reason))
                 {
                     Application.Run(f);
                     if (!f.Succeeded) return 1;
@@ -782,14 +795,47 @@ namespace Monomatte
         }
     }
 
+    // PyTorch e ffmpeg che install.ps1 ha preso da un altro programma invece di scaricarli: i percorsi stanno in
+    // .venv\.monomatte-pytorch-condiviso (righe controlla=, da tools\pytorch_condiviso.py) e .tools\ffmpeg-esterno.txt.
+    static class Shared
+    {
+        internal static string Missing(string dir)
+        {
+            try
+            {
+                string info = Path.Combine(dir, @".venv\.monomatte-pytorch-condiviso");
+                if (File.Exists(info))
+                {
+                    foreach (string line in File.ReadAllLines(info, Encoding.UTF8))
+                    {
+                        if (!line.StartsWith("controlla=")) continue;
+                        string p = line.Substring(10).Trim();
+                        if (p.Length > 0 && !Directory.Exists(p) && !File.Exists(p))
+                            return "La PyTorch che MONOMATTE usava da un altro programma non c'è più (" + p +
+                                   "): la preparo di nuovo.";
+                    }
+                }
+                string ext = Path.Combine(dir, @".tools\ffmpeg-esterno.txt");
+                if (!File.Exists(Path.Combine(dir, @".tools\ffmpeg\bin\ffmpeg.exe")) && File.Exists(ext))
+                {
+                    string d = File.ReadAllText(ext, Encoding.UTF8).Trim();
+                    if (!File.Exists(Path.Combine(d, "ffmpeg.exe")) || !File.Exists(Path.Combine(d, "ffprobe.exe")))
+                        return "Il ffmpeg del PC che MONOMATTE usava non c'è più (" + d + "): lo preparo di nuovo.";
+                }
+            }
+            catch (Exception e) { Log.Write("controllo di PyTorch e ffmpeg condivisi non riuscito: " + e.Message); }
+            return null;
+        }
+    }
+
     // Finestra di installazione dell'ambiente Python: esegue install.ps1 e ne mostra l'avanzamento.
     class InstallForm : Form
     {
         static readonly string[][] Steps = {
-            new[] { "Scarico uv", "4" }, new[] { "Scarico ffmpeg", "7" }, new[] { "Creo il venv", "10" },
-            new[] { "PyTorch", "14" }, new[] { "Dipendenze", "62" }, new[] { "Codice dei modelli", "86" },
-            new[] { "Codice ", "76" }, new[] { "Tolgo il codice", "82" }, new[] { "Controllo", "92" },
-            new[] { "Installazione completata", "100" },
+            new[] { "Scarico uv", "4" }, new[] { "Scarico ffmpeg", "7" }, new[] { "ffmpeg gia", "7" },
+            new[] { "Creo il venv", "10" }, new[] { "Cerco PyTorch", "12" }, new[] { "PyTorch", "14" },
+            new[] { "Dipendenze", "62" }, new[] { "Codice dei motori", "86" }, new[] { "Codice ", "76" },
+            new[] { "Tolgo il codice", "82" }, new[] { "Controllo", "92" }, new[] { "Installazione completata", "100" },
         };
 
         readonly string dir, okFile, logPath;
@@ -805,7 +851,7 @@ namespace Monomatte
         bool running, cancelled;
         internal bool Succeeded;
 
-        internal InstallForm(string dir, string okFile)
+        internal InstallForm(string dir, string okFile, string reason)
         {
             this.dir = dir;
             this.okFile = okFile;
@@ -826,8 +872,10 @@ namespace Monomatte
 
             t.Controls.Add(Theme.MakeLabel("Preparo MONOMATTE", 15f, FontStyle.Bold, Theme.Text));
             hint = Theme.MakeLabel(
-                "Scarico Python, PyTorch, ffmpeg e il codice dei modelli (circa 8 GB): da 10 a 30 minuti secondo la " +
-                "connessione. Se si interrompe, riapri MONOMATTE e riprende da dove era arrivato.",
+                (reason != null ? reason + "\n" : "") +
+                "Preparo Python, PyTorch e ffmpeg: uso quelli già sul PC se hanno la versione giusta, altrimenti li " +
+                "scarico (circa 4 GB, da 10 a 30 minuti secondo la connessione). Se si interrompe, riapri MONOMATTE " +
+                "e riprende da dove era arrivato. I modelli li scegli dopo, alla prima apertura.",
                 9.75f, FontStyle.Regular, Theme.Muted);
             hint.MaximumSize = new Size(650, 0);
             t.Controls.Add(hint);

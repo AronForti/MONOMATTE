@@ -20,6 +20,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+# Con l'output reindirizzato su file la console è cp1252: i testi dell'app (es. «→») non devono far cadere il collaudo.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[1]
 PY = ROOT / ".venv" / "Scripts" / "python.exe"
 sys.path.insert(0, str(ROOT / "tools"))

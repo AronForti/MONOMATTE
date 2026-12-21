@@ -33,6 +33,7 @@ from monomatte.engines import (
 )
 from monomatte.models import (
     MODEL_SPECS,
+    SPECS_BY_ID,
     ModelStatus,
     all_model_statuses,
     cleanup_removed_models,
@@ -2933,6 +2934,130 @@ def ui_download_model(model_id: str, token: str = "", cur_engine: str = "vitmatt
     return _settings_payload(msg=msg, open_modal=True, cur_engine=cur_engine)
 
 
+# --- Prima apertura: scelta dei modelli da scaricare (l'installazione non ne scarica nessuno) ---
+
+_WELCOME_DESC = {
+    "sam3": "maschera e tracking · obbligatorio · serve il token Hugging Face",
+    "vitmatte": "bordi di oggetti, prodotti e capelli corti · consigliato",
+    "matanyone_e": "attori e capelli in movimento · licenza non commerciale",
+}
+_WELCOME_DEFAULT = ("sam3", "vitmatte")
+_WELCOME_OUTS = 7
+
+
+def _size_mb(hint: str) -> float:
+    m = re.search(r"([\d,]+)\s*(GB|MB)", hint or "")
+    if not m:
+        return 0.0
+    v = float(m.group(1).replace(",", "."))
+    return v * 1024 if m.group(2) == "GB" else v
+
+
+def _fmt_mb(mb: float) -> str:
+    return f"{mb / 1024:.1f} GB".replace(".", ",") if mb >= 1024 else f"{int(round(mb))} MB"
+
+
+def _free_bytes(p: Path):
+    q = Path(p)
+    while not q.exists():
+        if q.parent == q:
+            return None
+        q = q.parent
+    try:
+        return shutil.disk_usage(q).free
+    except OSError:
+        return None
+
+
+def _welcome_choices() -> list:
+    return [(f"{st.spec.name} · {st.spec.size_hint} — {_WELCOME_DESC.get(st.spec.id, st.spec.role)}", st.spec.id)
+            for st in all_model_statuses() if not st.installed]
+
+
+def _welcome_info_html(selected=None) -> str:
+    statuses = all_model_statuses()
+    missing = {st.spec.id for st in statuses if not st.installed}
+    total = sum(_size_mb(SPECS_BY_ID[s].size_hint) for s in (selected or []) if s in missing)
+    free = _free_bytes(get_models_dir())
+    have = [st.spec.name for st in statuses if st.installed]
+    parts = [f"DA SCARICARE <b>~{_html.escape(_fmt_mb(total))}</b>"]
+    if free is not None:
+        low = free < total * 1024 * 1024 * 1.1
+        cls = "hm-st-miss" if low else "hm-upd-cur"
+        parts.append(f"<span class='{cls}'>LIBERI {_html.escape(format_size(free))}"
+                     f"{' · SPAZIO INSUFFICIENTE' if low else ''}</span>")
+    if have:
+        parts.append("GIÀ PRESENTI: " + _html.escape(", ".join(have)))
+    return "<div class='hm-hf-row hm-welcome-info'>" + "".join(f"<span>{x}</span>" for x in parts) + "</div>"
+
+
+def _welcome_payload(open_modal, msg: str = "", selected=None):
+    """[finestra, cartella, stato token, modelli, riepilogo, messaggio, pulsante ⚙]."""
+    choices = _welcome_choices()
+    ids = [c[1] for c in choices]
+    value = [i for i in ids if i in _WELCOME_DEFAULT] if selected is None else [i for i in selected if i in ids]
+    sam_ok = model_status("sam3").installed
+    modal = gr.update() if open_modal is None else gr.update(visible=bool(open_modal))
+    return (modal, str(get_models_dir()), _hf_status_html(), gr.update(choices=choices, value=value),
+            _welcome_info_html(value), msg, gr.update(elem_classes=[] if sam_ok else ["hm-needs-sam"]))
+
+
+def ui_welcome_on_load():
+    """Alla prima apertura senza SAM 3 (e finché manca): finestra per scegliere i modelli da scaricare."""
+    if os.environ.get("MONOMATTE_NO_WELCOME") == "1" or model_status("sam3").installed:
+        return tuple(gr.update() for _ in range(_WELCOME_OUTS))
+    log("[welcome] SAM 3 mancante: propongo la scelta dei modelli")
+    return _welcome_payload(True)
+
+
+def ui_welcome_select(selected):
+    return _welcome_info_html(selected)
+
+
+def ui_welcome_dir(dir_text, selected):
+    ok, msg, _ = set_models_dir(dir_text)
+    log(f"[welcome] models_dir: {msg}")
+    if ok and model_status("sam3").installed:
+        msg += " SAM 3 è già in questa cartella."
+    return _welcome_payload(True, ("✅ " if ok else "❌ ") + msg, selected)
+
+
+def ui_welcome_later():
+    log("[welcome] scelta dei modelli rimandata")
+    return gr.update(visible=False)
+
+
+def ui_welcome_download(selected, token, progress=gr.Progress()):
+    """Scarica i modelli spuntati, prima i più piccoli. Con SAM 3 pronto e nessun errore la finestra si chiude."""
+    ids = [s for s in (selected or []) if s in SPECS_BY_ID and not model_status(s).installed]
+    if not ids:
+        return _welcome_payload(True, "Spunta almeno un modello da scaricare, oppure premi **Più tardi**.", selected)
+    notes: list[str] = []
+    tok = (token or "").strip()
+    if tok:
+        ok, m = save_hf_token(tok)
+        log(f"[welcome] hf_token: {'ok' if ok else 'errore'}")
+        if not ok:
+            notes.append(f"❌ **Token:** {m}")
+    order = sorted(ids, key=lambda i: _size_mb(SPECS_BY_ID[i].size_hint))
+    n = len(order)
+    for k, mid in enumerate(order):
+        name = SPECS_BY_ID[mid].name
+        log(f"[welcome] download {mid} in {get_models_dir()}")
+        try:
+            st = download_model(mid, token=tok,
+                                progress=lambda f, d, k=k: progress((k + f) / n, desc=f"{k + 1}/{n} · {d}"))
+            notes.append(f"✅ **{name}** pronto ({format_size(st.size_bytes)})")
+            log(f"[welcome] download {mid} completato: {st.path}")
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"❌ **{name}:** {e}")
+            log(f"[welcome] download {mid} fallito: {e}")
+    if model_status("sam3").installed and not any(x.startswith("❌") for x in notes):
+        gr.Info("Modelli pronti: puoi iniziare.")
+        return _welcome_payload(False, "", None)
+    return _welcome_payload(True, "\n\n".join(notes), selected)
+
+
 # ---------------------------------------------------------------- tema e layout
 DARK_HEAD = "<style>:root{color-scheme:dark;}</style>"
 
@@ -4157,6 +4282,11 @@ VIEWER_ZOOM_JS = """
             if (c && !c.disabled) c.click();
             return;
         }
+        if (e.target && e.target.id === 'hm-welcome-modal') {
+            const c = document.querySelector('#hm-welcome-later button, button#hm-welcome-later');
+            if (c && !c.disabled) c.click();
+            return;
+        }
         const dot = e.target && e.target.closest ? e.target.closest('#hm-kf-markers .hm-kf-dot') : null;
         if (dot) {
             e.preventDefault();
@@ -4189,6 +4319,14 @@ VIEWER_ZOOM_JS = """
         if (umodal && !umodal.classList.contains('hide') && !umodal.hidden && getComputedStyle(umodal).display !== 'none') {
             if (e.key === 'Escape') {
                 const c = document.querySelector('#hm-update-later button, button#hm-update-later');
+                if (c && !c.disabled) { e.preventDefault(); c.click(); }
+            }
+            return;
+        }
+        const wmodal = document.getElementById('hm-welcome-modal');
+        if (wmodal && !wmodal.classList.contains('hide') && !wmodal.hidden && getComputedStyle(wmodal).display !== 'none') {
+            if (e.key === 'Escape') {
+                const c = document.querySelector('#hm-welcome-later button, button#hm-welcome-later');
                 if (c && !c.disabled) { e.preventDefault(); c.click(); }
             }
             return;
@@ -4493,7 +4631,7 @@ html, body, .gradio-container {
     box-shadow: 0 18px 60px rgba(0, 0, 0, 0.85) !important;
 }
 /* finestra più bassa del contenuto: scorre la card, i blocchi non si schiacciano uno sull'altro */
-#hm-settings-card > *, #hm-update-card > * {
+#hm-settings-card > *, #hm-update-card > *, #hm-welcome-card > * {
     flex-shrink: 0 !important;
 }
 #hm-settings-head {
@@ -5895,6 +6033,71 @@ ul.options li:hover, ul.options li.selected {
     background: #16260c !important;
     color: #ffffff !important;
 }
+#hm-welcome-modal.hide,
+#hm-welcome-modal[hidden] {
+    display: none !important;
+    pointer-events: none !important;
+    backdrop-filter: none !important;
+}
+#hm-welcome-modal:not(.hide):not([hidden]) {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9050 !important;
+    background: rgba(0, 0, 0, 0.82) !important;
+    backdrop-filter: blur(2px);
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 18px !important;
+    margin: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100vh !important;
+    border: none !important;
+}
+#hm-welcome-card {
+    flex: 0 0 auto !important;
+    width: min(720px, 95vw) !important;
+    max-height: 90vh !important;
+    overflow-y: auto !important;
+    background: var(--mg-surface) !important;
+    border: 1px solid var(--mg-line-hi) !important;
+    border-radius: 2px !important;
+    padding: 12px 14px !important;
+    gap: 8px !important;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.85) !important;
+}
+#hm-welcome-head {
+    align-items: center !important;
+    min-height: 34px !important;
+    border-bottom: 1px solid var(--mg-line) !important;
+    padding-bottom: 8px !important;
+}
+#hm-welcome-intro {
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    color: #cfd4e0 !important;
+}
+#hm-welcome-models label {
+    font-size: 12.5px !important;
+}
+.hm-welcome-info {
+    justify-content: flex-start !important;
+    gap: 6px 16px !important;
+    color: #aab0bf;
+}
+.hm-welcome-info b {
+    color: #ffffff;
+}
+#hm-welcome-msg {
+    font-size: 12px !important;
+    color: #aab0bf !important;
+    min-height: 18px !important;
+}
+#hm-welcome-actions {
+    justify-content: flex-end !important;
+    gap: 8px !important;
+}
 #hm-update-modal.hide,
 #hm-update-modal[hidden] {
     display: none !important;
@@ -6300,6 +6503,63 @@ def build_ui() -> gr.Blocks:
                                                  scale=0, min_width=96)
                     update_skip_btn = gr.Button("Salta questa versione", size="sm", elem_id="hm-update-skip",
                                                 scale=0, min_width=160)
+        # --- FINESTRA MODALE PRIMA APERTURA: SCELTA DEI MODELLI ---
+        with gr.Column(visible=False, elem_id="hm-welcome-modal") as welcome_modal:
+            with gr.Column(elem_id="hm-welcome-card"):
+                with gr.Row(elem_id="hm-welcome-head"):
+                    gr.HTML(
+                        "<div class='hm-modal-title'><span class='hm-dot hm-dot-upd'></span>"
+                        "<span>BENVENUTO // SCEGLI I MODELLI</span></div>",
+                        padding=False,
+                    )
+                gr.Markdown(
+                    "MONOMATTE lavora con modelli che si scaricano una volta sola. **SAM 3** serve sempre "
+                    "(maschera e tracking); **ViTMatte** e **MatAnyone-E** rifiniscono i bordi: scegli quelli che "
+                    "ti servono. Potrai aggiungerli quando vuoi da ⚙ Impostazioni.",
+                    elem_id="hm-welcome-intro",
+                )
+                with gr.Column(elem_classes="hm-modal-block"):
+                    gr.Markdown("01 // Cartella dei modelli (locale o di rete)", elem_classes="hm-sec")
+                    with gr.Row():
+                        welcome_dir_box = gr.Textbox(
+                            value=str(get_models_dir()),
+                            show_label=False,
+                            container=False,
+                            placeholder=r"Percorso locale o di rete (vuoto = MONOMATTE\models)",
+                            elem_id="hm-welcome-dir",
+                            scale=6,
+                            max_lines=1,
+                        )
+                        welcome_browse_btn = gr.Button("Sfoglia…", size="sm", scale=0, min_width=68)
+                        welcome_dir_btn = gr.Button("Applica", size="sm", elem_id="hm-welcome-dir-apply",
+                                                    scale=0, min_width=64)
+                    gr.Markdown("SE IN UFFICIO C'È UNA CARTELLA CONDIVISA CON I MODELLI, INDICALA QUI: "
+                                "QUELLI CHE CI SONO GIÀ NON SI SCARICANO", elem_classes="hm-hint")
+                with gr.Column(elem_classes="hm-modal-block"):
+                    gr.Markdown("02 // Token Hugging Face (solo per SAM 3)", elem_classes="hm-sec")
+                    welcome_token_box = gr.Textbox(
+                        value="",
+                        type="password",
+                        show_label=False,
+                        container=False,
+                        placeholder="Incolla un token Read (hf_...): resta salvato su questo PC",
+                        elem_id="hm-welcome-token",
+                        max_lines=1,
+                    )
+                    welcome_hf_html = gr.HTML(_hf_status_html(), elem_classes="hm-hf-status", padding=False)
+                    gr.Markdown("PRIMA CHIEDI L'ACCESSO SULLA PAGINA DI SAM 3, POI CREA UN TOKEN DI TIPO READ "
+                                "(LINK QUI SOPRA)", elem_classes="hm-hint")
+                with gr.Column(elem_classes="hm-modal-block"):
+                    gr.Markdown("03 // Modelli da scaricare", elem_classes="hm-sec")
+                    welcome_models = gr.CheckboxGroup(choices=[], value=[], show_label=False, container=False,
+                                                      elem_id="hm-welcome-models")
+                    welcome_info_html = gr.HTML("", elem_classes="hm-hf-status", padding=False)
+                welcome_msg = gr.Markdown("", elem_id="hm-welcome-msg")
+                with gr.Row(elem_id="hm-welcome-actions"):
+                    welcome_go_btn = gr.Button("Scarica i modelli scelti", variant="primary", size="sm",
+                                               elem_id="hm-welcome-go", scale=0, min_width=190)
+                    welcome_later_btn = gr.Button("Più tardi", size="sm", elem_id="hm-welcome-later",
+                                                  scale=0, min_width=96)
         update_timer = gr.Timer(600)
 
         load_outs = [sid, import_info_html, frame_slider, frame_img,
@@ -6477,6 +6737,17 @@ def build_ui() -> gr.Blocks:
         settings_btn.click(_update_status_html, outputs=upd_status_html, **upd_quiet)
         upd_check_btn.click(ui_update_check_now, outputs=[upd_status_html, settings_modal, *upd_outs], **upd_quiet)
         upd_auto_chk.input(ui_update_auto, upd_auto_chk, upd_status_html, **upd_quiet)
+
+        welcome_outs = [welcome_modal, welcome_dir_box, welcome_hf_html, welcome_models, welcome_info_html,
+                        welcome_msg, settings_btn]
+        demo.load(ui_welcome_on_load, outputs=welcome_outs, **upd_quiet)
+        welcome_models.change(ui_welcome_select, welcome_models, welcome_info_html, **upd_quiet)
+        welcome_browse_btn.click(ui_browse_models_dir, outputs=welcome_dir_box, **upd_quiet)
+        welcome_dir_btn.click(ui_welcome_dir, [welcome_dir_box, welcome_models], welcome_outs, **upd_quiet)
+        welcome_dir_box.submit(ui_welcome_dir, [welcome_dir_box, welcome_models], welcome_outs, **upd_quiet)
+        welcome_later_btn.click(ui_welcome_later, outputs=welcome_modal, **upd_quiet)
+        welcome_go_btn.click(ui_welcome_download, [welcome_models, welcome_token_box], welcome_outs,
+                             show_progress="full", show_progress_on=welcome_msg)
     return demo
 
 

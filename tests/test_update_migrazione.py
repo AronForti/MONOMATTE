@@ -8,7 +8,7 @@ con l'app vera, headless, senza pubblicare nulla. È il percorso dei colleghi ch
      collegamenti e voce «App installate» (di prova: MONOMATTE_SHORTCUT_DIR, MONOMATTE_UNINSTALL_KEY).
 
 install.ps1 e requirements.txt della v0.1.0 vengono sostituiti con quelli attuali per non rifare l'ambiente Python
-da zero (8 GB): la riesecuzione di install.ps1 la coprono tests/check_install_thirdparty.py e test_updater.py.
+da zero (circa 4 GB): la riesecuzione di install.ps1 la coprono tests/check_install_thirdparty.py e test_updater.py.
 Usa le porte 7894/9234 come test_update_e2e.py (non lanciarli insieme). Chiude solo i processi avviati qui.
 Uso: .venv\\Scripts\\python.exe tests\\test_update_migrazione.py
 """

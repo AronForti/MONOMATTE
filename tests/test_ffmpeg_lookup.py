@@ -72,7 +72,36 @@ def main() -> int:
               res.get("ok") and str(local).lower() in res.get("ffprobe", "").lower(),
               res.get("size") or res.get("error", ""))
 
+        # ffmpeg già sul PC: install.ps1 lo riconosce nel PATH e l'app usa la cartella che ha scelto
+        pc = tmp / "ffmpeg_del_pc"
+        shutil.copytree(local, pc)
+        bogus = tmp / "ffmpeg_finto"
+        bogus.mkdir()
+        for n in ("ffmpeg.exe", "ffprobe.exe"):
+            shutil.copy2(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe", bogus / n)
+
+        def system_ff(path_dirs: list) -> str:
+            e = dict(os.environ, PATH=os.pathsep.join([*path_dirs, *clean]))
+            rr = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                 str(inst / "install.ps1"), "-FFmpegSystemOnly"], capture_output=True, text=True,
+                                timeout=120, env=e)
+            return next((ln.split("=", 1)[1].strip() for ln in rr.stdout.splitlines()
+                         if ln.startswith("FFMPEG_DI_SISTEMA=")), "")
+
+        found = system_ff([str(pc)])
+        check("install.ps1 riconosce un ffmpeg adatto nel PATH (ffprobe, versione, encoder ProRes e H.264)",
+              found.lower() == str(pc).lower(), found or "nessuno")
+        check("install.ps1 scarta un ffmpeg nel PATH che non risponde come ffmpeg", system_ff([str(bogus)]) == "")
+        check("senza ffmpeg nel PATH install.ps1 non ne sceglie nessuno", system_ff([]) == "")
+
         shutil.rmtree(inst / ".tools" / "ffmpeg")
+        (inst / ".tools" / "ffmpeg-esterno.txt").write_text(str(pc), encoding="utf-8")
+        res_ext = run_child(inst, env)
+        check("con .tools\\ffmpeg-esterno.txt l'app usa il ffmpeg del PC scelto da install.ps1 e legge la clip",
+              res_ext.get("ok") and str(pc).lower() in res_ext.get("ffprobe", "").lower(),
+              res_ext.get("size") or res_ext.get("error", ""))
+        (inst / ".tools" / "ffmpeg-esterno.txt").unlink()
+
         res2 = run_child(inst, env)
         err = res2.get("error", "")
         check("senza nessun ffmpeg: messaggio chiaro con il rimedio (install.ps1)",

@@ -14,13 +14,26 @@ import cv2
 import numpy as np
 
 _LOCAL_FF = Path(__file__).resolve().parents[1] / ".tools" / "ffmpeg" / "bin"
+# Cartella del ffmpeg già presente sul PC che install.ps1 ha controllato e scelto al posto di quello fissato
+_EXT_FF_FILE = Path(__file__).resolve().parents[1] / ".tools" / "ffmpeg-esterno.txt"
+
+
+def _external_ff_dir() -> Path | None:
+    try:
+        raw = _EXT_FF_FILE.read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        return None
+    return Path(raw) if raw else None
 
 
 def _ff_tool(name: str) -> str:
-    """ffmpeg/ffprobe: prima la versione fissata che install.ps1 scarica in .tools\\ffmpeg, poi quella nel PATH."""
+    """ffmpeg/ffprobe: la versione fissata in .tools\\ffmpeg, poi quella del PC scelta da install.ps1, poi il PATH."""
     local = _LOCAL_FF / f"{name}.exe"
     if local.is_file():
         return str(local)
+    ext = _external_ff_dir()
+    if ext is not None and (ext / f"{name}.exe").is_file():
+        return str(ext / f"{name}.exe")
     return shutil.which(name) or name
 
 

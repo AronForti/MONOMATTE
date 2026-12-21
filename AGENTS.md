@@ -17,7 +17,8 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 - Questa cartella è una copia di sviluppo (`.git`): l'app non si aggiorna da sola, si aggiorna con git; la pulizia
   automatica dei pesi dei motori tolti e la disinstallazione qui non agiscono.
 - `third_party\` (cloni git di MatAnyone-E e sam3) e `models\` non vanno mai nel repository né nel pacchetto:
-  `install.ps1` scarica il codice dei modelli a commit fissati, i pesi si scaricano dall'app.
+  `install.ps1` scarica il codice dei motori a commit fissati, i pesi si scaricano dall'app (finestra della prima
+  apertura «Scegli i modelli», poi ⚙).
 - Media privati dei collaudi: `MONOMATTE_TEST_SUNGLASSES`, `MONOMATTE_TEST_PRORES` o `tests\test_media.local.json`
   (escluso da git). Mai percorsi o nomi di clienti nel codice, nei test o nei commit.
 
@@ -58,7 +59,15 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
   Release). `tools\build_release.py` li costruisce entrambi; la CI di rilascio gira su `windows-latest`. Dopo ogni
   modifica: `tests\test_launcher.py`.
 - ffmpeg/ffprobe: `monomatte/video_io.py` usa prima `.tools\ffmpeg\bin` (versione e SHA-256 fissati in
-  `install.ps1`), poi il PATH. Sui PC dei colleghi di solito non c'è ffmpeg nel PATH.
+  `install.ps1`), poi la cartella in `.tools\ffmpeg-esterno.txt` (ffmpeg del PC controllato da `install.ps1`), poi
+  il PATH.
+- PyTorch già sul PC: `tools\pytorch_condiviso.py` (solo libreria standard, output ASCII) la collega con junction e un
+  `.pth`; la scheda dist-info copiata ha un RECORD che elenca solo sé stessa e le cache `.pyc` vanno in
+  `.venv\monomatte-pycache`, così nulla scrive nella cartella dell'altro programma. `install.ps1` toglie il
+  collegamento (`Remove-SharedTorch`) prima di ogni operazione di uv sul venv: i nomi di file e cartelle sono gli
+  stessi nei due file e in `launcher\MONOMATTE.cs` (`Shared.Missing`). Mai `Remove-Item -Recurse` o `rmtree` su
+  una cartella che può contenere junction senza averle tolte prima. Dopo ogni modifica:
+  `tests\test_pytorch_condiviso.py`.
 
 ## Collaudi
 
@@ -72,6 +81,9 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 | `.venv\Scripts\python.exe tests\check_github_update.py` | dopo ogni release: aggiornamento dal GitHub vero fino al riavvio (stesse porte di `test_update_e2e`: non insieme) |
 | `.venv\Scripts\python.exe tests\test_release_script.py` | modifiche a `tools/release.py` |
 | `.venv\Scripts\python.exe tests\check_install_thirdparty.py` | modifiche a `install.ps1` (`--solo-ffmpeg` per la sola parte ffmpeg) |
+| `.venv\Scripts\python.exe tests\test_pytorch_condiviso.py` | modifiche a `tools\pytorch_condiviso.py` o alla pulizia in `install.ps1` |
+| `.venv\Scripts\python.exe tests\check_install_condivisa.py` | modifiche a `install.ps1`, all'installatore o all'avvio: installazione vera in una cartella temporanea con PyTorch e ffmpeg del PC, avvio, disinstallazione (porta 7899, qualche minuto) |
+| `.venv\Scripts\python.exe tests\test_benvenuto_modelli.py` | modifiche alla finestra «Scegli i modelli» (porte 7898/9238) |
 | `.venv\Scripts\python.exe tests\test_ffmpeg_lookup.py` | modifiche alla ricerca di ffmpeg in `video_io.py` |
 | `.venv\Scripts\python.exe tests\make_readme_screenshots.py` | rigenera gli screenshot del README dopo cambi all'interfaccia (copia di prova temporanea in `D:\MONOMATTE`; le immagini da riprese di clienti vanno in `tests\out\readme_shots\da_approvare`, in `docs\img` solo con l'OK di Aron) |
 | `.venv\Scripts\python.exe tests\test_check_sensitive.py` | modifiche a `tools/check_sensitive.py` |

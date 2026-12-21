@@ -124,7 +124,9 @@ Se un collega salta più versioni, la finestra mostra le note di tutte, dalla pi
 | `tests\test_launcher.py` | `MONOMATTE.exe`: installazione, collegamenti, avvio, secondo avvio, disinstallazione |
 | `tests\check_github_update.py` | dopo ogni release: l'ultima release pubblicata, scaricata e installata dal GitHub vero |
 | `tests\test_release_script.py` | `tools\release.py` su un repository finto: rilasci, rifiuti, tag e note |
-| `tests\check_install_thirdparty.py` | `install.ps1` su un PC nuovo (codice dei modelli, uv e ffmpeg) |
-| `tests\test_ffmpeg_lookup.py` | l'app trova il proprio ffmpeg anche senza ffmpeg nel PATH |
+| `tests\check_install_thirdparty.py` | `install.ps1` su un PC nuovo (codice dei motori, uv e ffmpeg) |
+| `tests\check_install_condivisa.py` | installazione vera con l'installatore, con PyTorch e ffmpeg già sul PC, rilancio di `install.ps1` e disinstallazione |
+| `tests\test_pytorch_condiviso.py` | PyTorch già sul PC: ricerca, collegamento e scollegamento senza toccare l'altro programma |
+| `tests\test_ffmpeg_lookup.py` | l'app trova il proprio ffmpeg anche senza ffmpeg nel PATH; `install.ps1` riconosce un ffmpeg adatto nel PATH |
 
 Per provare l'app contro un finto GitHub: `tests\mock_github.py` e la variabile `MONOMATTE_UPDATE_API`.
