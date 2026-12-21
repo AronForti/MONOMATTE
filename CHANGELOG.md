@@ -6,6 +6,8 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+## [0.2.0] - 2026-12-21
+
 ### Novità
 - **MONOMATTE.exe** al posto di `Avvia_MONOMATTE.bat`: chi parte da zero scarica solo `MONOMATTE.exe` dalla Release e con un doppio clic lo installa in `%LOCALAPPDATA%\Programs\MONOMATTE`, con una finestra di avanzamento al posto della finestra nera. Niente zip da estrarre né da sbloccare.
 - Collegamento **MONOMATTE** sul Desktop e nel menu Start; MONOMATTE si apre senza finestra nera e, se è già aperto, porta davanti la finestra esistente.
