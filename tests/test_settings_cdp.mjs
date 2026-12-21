@@ -194,7 +194,7 @@ async function main() {
       expression: `(() => {
         const card = document.getElementById('hm-settings-card');
         const txt = card ? card.innerText : '';
-        const ids = ['sam3', 'vitmatte', 'sdmatte', 'matanyone_e', 'matanyone2', 'vrmbg3'];
+        const ids = ['sam3', 'vitmatte', 'matanyone_e'];
         const rows = ids.map(id => {
           const b = document.querySelector('#hm-dl-' + id + ' button, button#hm-dl-' + id);
           return { id, hasRow: !!document.getElementById('hm-mrow-' + id), btn: b ? (b.innerText || '').trim() : null, disabled: b ? !!b.disabled : null };
@@ -212,10 +212,10 @@ async function main() {
       })()`,
     });
     const mi = modalInfo.result?.value || {};
-    const all5 = Array.isArray(mi.rows) && mi.rows.length === 6 && mi.rows.every(r => r.hasRow && r.btn);
+    const all5 = Array.isArray(mi.rows) && mi.rows.length === 3 && mi.rows.every(r => r.hasRow && r.btn);
     // un modello mancante qualsiasi (su questo PC possono essere tutti già scaricati)
     const vrmbgDl = mi.rows?.find(r => r.btn && r.btn.toUpperCase() !== "✓ PRONTO");
-    check("modale mostra tutti e 6 i modelli, campo cartella NAS e campo password HF",
+    check("modale mostra tutti e 3 i modelli, campo cartella NAS e campo password HF",
           mi.hasTitle && mi.hfType === "password" && !!mi.dirVal && all5 && mi.cardW >= 600,
           JSON.stringify({ cardW: mi.cardW, cardH: mi.cardH, hfType: mi.hfType, rows: mi.rows }));
     check("modello mancante espone pulsante DOWNLOAD attivo (se tutti pronti: nessun pulsante attivo)",

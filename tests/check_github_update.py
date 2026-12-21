@@ -32,7 +32,7 @@ APP_PORT = 7894
 CDP_PORT = 9234
 OLD = "0.0.9"
 OUT = ROOT / "tests" / "out" / "github_update"
-CRLF_ASCII = ("Avvia_MONOMATTE.bat", "install.ps1", "scarica_vrmbg.ps1")
+CRLF_ASCII = ("Avvia_MONOMATTE.bat", "install.ps1")
 RESULTS: list = []
 
 

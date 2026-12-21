@@ -6,6 +6,11 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Restano i motori che danno i risultati migliori: **SAM 3** per la roto, **ViTMatte** e **MatAnyone-E** per l'alpha rifinito. **SDMatte**, **MatAnyone 2** e **V-RMBG 3.0** non ci sono più: erano pesanti da scaricare e i loro risultati erano inferiori a quelli di ViTMatte.
+- All'avvio MONOMATTE cancella da solo i pesi dei motori tolti rimasti nella cartella modelli (fino a circa 16 GB). Una cartella modelli in rete non viene mai toccata.
+- L'installazione scarica meno codice e non chiede più l'accesso a V-RMBG su Hugging Face: il token serve solo per SAM 3.
+
 ## [0.1.0] - 2026-12-21
 
 ### Novità

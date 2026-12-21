@@ -1,6 +1,7 @@
 """Motori di scontorno.
-- MatAnyone-E / MatAnyone 2: maschera sul frame di riferimento + propagazione con memoria (alpha morbido).
-- V-RMBG 3.0: automatico (nessuna maschera), autoregressivo frame per frame, lavora a 1024x1024.
+- SAM 3: maschera e tracking (Roto SAM).
+- ViTMatte: rifinitura dei bordi sul ritaglio dell'oggetto con trimap parametrico.
+- MatAnyone-E: maschera sul frame di riferimento + propagazione con memoria (alpha morbido).
 Tutti restituiscono l'alpha come tensore CUDA float (H, W) in [0, 1] alla risoluzione piena del video."""
 from __future__ import annotations
 
@@ -115,65 +116,6 @@ class MatAnyoneEngine:
 
     def end(self):
         self.proc = None
-        gc.collect()
-        if DEVICE.type == "cuda":
-            torch.cuda.empty_cache()
-
-
-class VRMBGEngine:
-    """V-RMBG 3.0 di Bria (pesi su richiesta su Hugging Face, licenza non commerciale)."""
-    needs_mask = False
-    supports_keyframes = False
-    key, label, default_work = "vrmbg3", "V-RMBG 3.0", None
-    REPO = "briaai/VRMBG-3.0"
-    SIZE = 1024
-    MEAN = (0.485, 0.456, 0.406)
-    STD = (0.229, 0.224, 0.225)
-
-    def __init__(self):
-        self.model = None
-
-    def _source(self) -> Optional[str]:
-        p = resolve_model_path("vrmbg3")
-        return str(p) if p is not None else None
-
-    def available(self) -> tuple[bool, str]:
-        if self._source():
-            return True, ""
-        return False, ("Pesi V-RMBG 3.0 non scaricati: apri Impostazioni (⚙), inserisci il token Hugging Face "
-                       "(dopo aver chiesto accesso su huggingface.co/briaai/VRMBG-3.0) e premi DOWNLOAD.")
-
-    def load(self):
-        if self.model is not None:
-            return
-        src = self._source()
-        if not src:
-            raise EngineError(self.available()[1])
-        from transformers import AutoModelForImageSegmentation
-        self.model = AutoModelForImageSegmentation.from_pretrained(src, trust_remote_code=True).eval().half().to(DEVICE)
-        self._mean = torch.tensor(self.MEAN, device=DEVICE).view(3, 1, 1)
-        self._std = torch.tensor(self.STD, device=DEVICE).view(3, 1, 1)
-
-    def begin(self, frame: np.ndarray, mask=None, **_) -> torch.Tensor:
-        self.load()
-        z = torch.zeros(3, self.SIZE, self.SIZE, device=DEVICE, dtype=torch.float16)
-        self.prev_rgb, self.prev_alpha = z, torch.zeros(1, self.SIZE, self.SIZE, device=DEVICE, dtype=torch.float16)
-        return self.step(frame)
-
-    def step(self, frame: np.ndarray) -> torch.Tensor:
-        H, W = frame.shape[:2]
-        small = cv2.resize(frame, (self.SIZE, self.SIZE), interpolation=cv2.INTER_LINEAR)
-        with torch.inference_mode():
-            cur = torch.from_numpy(small).to(DEVICE).permute(2, 0, 1).float().div_(255.0)
-            cur = ((cur - self._mean) / self._std).half()
-            paired = torch.cat([cur, self.prev_rgb * self.prev_alpha], 0)[None]
-            paired = paired.contiguous(memory_format=torch.channels_last)
-            pred = self.model(paired)[-1].sigmoid().squeeze(0)          # (1, 1024, 1024)
-            self.prev_rgb, self.prev_alpha = cur, pred
-            a = F.interpolate(pred[None].float(), size=(H, W), mode="bilinear", align_corners=False)[0, 0]
-            return a.clamp_(0.0, 1.0)
-
-    def end(self):
         gc.collect()
         if DEVICE.type == "cuda":
             torch.cuda.empty_cache()
@@ -644,19 +586,18 @@ LIVE_TRACKER = LivePreviewTracker()
 
 @dataclass(frozen=True)
 class RefineParams:
-    """Parametri dedicati del trimap (ViTMatte / SDMatte) e opzioni SDMatte.
+    """Parametri dedicati del trimap (ViTMatte).
     Erode/Dilate (px a piena risoluzione) restano i controlli principali di nucleo e banda; questi li completano."""
     adaptive_pct: float = 0.0   # banda extra in % del lato maggiore dell'oggetto (si somma a erode e dilate)
     min_band: int = 2           # px minimi della banda incerta verso l'esterno (anche con dilate = 0)
     core_max_pct: int = 45      # il nucleo certo non supera questa % dello spessore dell'oggetto (oggetti sottili)
     clamp: bool = True          # forza alpha = 1 nel nucleo e 0 fuori dalla banda incerta
-    transparent: bool = False   # solo SDMatte: oggetto trasparente (vetro, lenti, veli)
 
     def sig(self) -> tuple:
         return (round(float(self.adaptive_pct), 2), int(self.min_band), int(self.core_max_pct),
-                bool(self.clamp), bool(self.transparent))
+                bool(self.clamp))
 
-    def describe(self, sdmatte: bool = False) -> str:
+    def describe(self) -> str:
         parts = []
         if self.adaptive_pct > 0:
             parts.append(f"banda +{self.adaptive_pct:g}%")
@@ -666,8 +607,6 @@ class RefineParams:
             parts.append(f"nucleo≤{self.core_max_pct}%")
         if not self.clamp:
             parts.append("senza vincolo trimap")
-        if sdmatte and self.transparent:
-            parts.append("trasparente")
         return (", " + ", ".join(parts)) if parts else ""
 
 
@@ -813,164 +752,7 @@ class ViTMatteRefiner:
 SHARED_VITMATTE = ViTMatteRefiner()
 
 
-SDMATTE_FP16 = "SDMatte_fp16.safetensors"
-SDMATTE_PTH = "SDMatte.pth"
-
-
-def _load_sdmatte_state(root: Path, log=print) -> dict:
-    """Pesi SDMatte: usa la copia fp16 .safetensors (veloce, sicura) se c'è; altrimenti legge il checkpoint
-    originale .pth (12 GB con stato dell'ottimizzatore) e, se la cartella è scrivibile, salva la copia fp16."""
-    from safetensors.torch import load_file, save_file
-    fp16 = root / SDMATTE_FP16
-    if fp16.is_file():
-        return load_file(str(fp16))
-    pth = root / SDMATTE_PTH
-    if not pth.is_file():
-        raise EngineError(f"Pesi SDMatte mancanti in {root}: apri Impostazioni (⚙) e premi DOWNLOAD.")
-    log(f"[sdmatte] prima apertura: leggo {pth.name} (12 GB) e preparo la copia fp16…")
-    # Checkpoint pubblicato dagli autori (vivoCameraResearch, MIT) in formato detectron2: contiene oggetti
-    # omegaconf, quindi weights_only=False. Viene letto una sola volta, poi si usa la copia .safetensors.
-    ck = torch.load(str(pth), map_location="cpu", weights_only=False, mmap=True)
-    sd = ck.get("model", ck) if isinstance(ck, dict) else ck
-    out = {}
-    for k, v in sd.items():
-        if not torch.is_tensor(v):
-            continue
-        k2 = k[7:] if k.startswith("module.") else k
-        out[k2] = v.to(torch.float16).contiguous() if v.is_floating_point() else v.contiguous()
-    del ck, sd
-    try:
-        tmp = fp16.with_name(fp16.name + ".part")
-        save_file(out, str(tmp))
-        tmp.replace(fp16)
-        log(f"[sdmatte] copia fp16 salvata: {fp16} ({fp16.stat().st_size / 2**30:.2f} GB)")
-    except OSError as e:
-        log(f"[sdmatte] copia fp16 non salvata ({e}); userò sempre il .pth")
-    return out
-
-
-class SDMatteRefiner:
-    """SDMatte (vivo, ICCV 2025, MIT): matting interattivo basato su Stable Diffusion 2 a passo singolo.
-    Riceve come prompt la maschera SAM del ritaglio (1024×1024) e restituisce l'alpha morbido; il trimap
-    (stessi parametri di ViTMatte) vincola il risultato: nucleo = 1, fuori dalla banda = 0."""
-    name = "SDMatte"
-    INPUT = 1024
-
-    def __init__(self):
-        self.net = None
-        self.dtype = torch.float16
-
-    def _ensure_weights(self) -> Path:
-        p = resolve_model_path("sdmatte")
-        if p is not None:
-            return p
-        raise EngineError("Modello SDMatte non scaricato: apri Impostazioni (⚙) in alto a destra e premi DOWNLOAD.")
-
-    def load(self):
-        if self.net is not None:
-            self.net.to(DEVICE)
-            return
-        if DEVICE.type != "cuda":
-            raise EngineError("SDMatte richiede una GPU NVIDIA (CUDA).")
-        from .sdmatte_net import sdmatte_class
-        root = self._ensure_weights()
-        cls = sdmatte_class()
-        net = cls(
-            pretrained_model_name_or_path=str(root), load_weight=False, conv_scale=3, num_inference_steps=1,
-            aux_input="mask", add_noise=False, use_dis_loss=True, use_aux_input=True, use_coor_input=True,
-            use_attention_mask=True, residual_connection=False, use_encoder_hidden_states=True,
-            use_attention_mask_list=[True, True, True], use_encoder_hidden_states_list=[False, True, False],
-        )
-        sd = _load_sdmatte_state(root)
-        missing, unexpected = net.load_state_dict(sd, strict=False)
-        del sd
-        missing = [k for k in missing if "position_ids" not in k]
-        if missing:
-            raise EngineError(f"Pesi SDMatte incompleti: {len(missing)} chiavi mancanti (es. {missing[:3]}).")
-        self.net = net.to(dtype=self.dtype).eval().to(DEVICE)
-        gc.collect()
-
-    def offload(self):
-        if self.net is not None:
-            self.net.to("cpu")
-
-    def _forward(self, img: torch.Tensor, msk: torch.Tensor, coords: torch.Tensor, trans: int) -> torch.Tensor:
-        data = {
-            "image": img.to(self.dtype),
-            "mask": msk.to(self.dtype),
-            "mask_coords": coords.to(self.dtype),
-            "is_trans": torch.tensor([int(trans)], device=DEVICE, dtype=torch.long),
-            "caption": [""],
-        }
-        with torch.inference_mode(), torch.autocast("cuda", dtype=self.dtype):
-            return self.net(data)[0, 0].float()
-
-    def refine_mask_u8(self, frame: np.ndarray, m_u8: np.ndarray, work_short: Optional[int],
-                       erode_px: int, dilate_px: int, params: Optional[RefineParams] = None) -> torch.Tensor:
-        p = params or DEFAULT_PARAMS
-        H, W = frame.shape[:2]
-        if m_u8.shape != (H, W):
-            m_u8 = cv2.resize(m_u8, (W, H), interpolation=cv2.INTER_NEAREST)
-        box = _crop_box(m_u8, dilate_px, p)
-        if box is None:
-            return torch.zeros((H, W), device=DEVICE, dtype=torch.float32)
-        cx0, cy0, cx1, cy1 = box
-        ch, cw = cy1 - cy0, cx1 - cx0
-        rgb_crop = frame[cy0:cy1, cx0:cx1]
-        m_crop = np.where(m_u8[cy0:cy1, cx0:cx1] > 127, 255, 0).astype(np.uint8)
-
-        # trimap del ritaglio (limitato a 2048 px per lato per la distance transform)
-        t_scale = min(1.0, 2048.0 / float(max(ch, cw)))
-        if t_scale < 1.0:
-            tm = cv2.resize(m_crop, (max(8, int(round(cw * t_scale))), max(8, int(round(ch * t_scale)))),
-                            interpolation=cv2.INTER_NEAREST)
-            trimap = cv2.resize(build_trimap(tm, erode_px, dilate_px, p, t_scale), (cw, ch),
-                                interpolation=cv2.INTER_NEAREST)
-        else:
-            trimap = build_trimap(m_crop, erode_px, dilate_px, p, 1.0)
-
-        S = self.INPUT
-        rgb_s = cv2.resize(rgb_crop, (S, S), interpolation=cv2.INTER_AREA if min(ch, cw) > S else cv2.INTER_LINEAR)
-        m_s = cv2.resize(m_crop, (S, S), interpolation=cv2.INTER_NEAREST)
-        ys, xs = np.nonzero(m_s > 127)
-        if len(xs) == 0:
-            return torch.zeros((H, W), device=DEVICE, dtype=torch.float32)
-        coords = torch.tensor([[xs.min() / S, ys.min() / S, xs.max() / S, ys.max() / S]], device=DEVICE,
-                              dtype=torch.float32)
-        img = torch.from_numpy(np.ascontiguousarray(rgb_s)).to(DEVICE).permute(2, 0, 1).float().div_(127.5).sub_(1.0)
-        msk = torch.from_numpy(m_s).to(DEVICE).float().div_(127.5).sub_(1.0)
-        out = self._forward(img[None], msk[None, None], coords, 1 if p.transparent else 0)
-        if not torch.isfinite(out).all() and self.dtype == torch.float16:
-            # alcune combinazioni VAE/fp16 vanno in overflow: si passa a bfloat16 per il resto della sessione
-            self.dtype = torch.bfloat16
-            self.net.to(dtype=self.dtype)
-            out = self._forward(img[None], msk[None, None], coords, 1 if p.transparent else 0)
-        out = torch.nan_to_num(out, nan=0.0).clamp_(0.0, 1.0)
-        out = F.interpolate(out[None, None], size=(ch, cw), mode="bilinear", align_corners=False)[0, 0].clamp_(0.0, 1.0)
-        if p.clamp:
-            tri_gpu = torch.from_numpy(trimap).to(DEVICE)
-            out = torch.where(tri_gpu == 0, torch.zeros_like(out), out)
-            out = torch.where(tri_gpu == 255, torch.ones_like(out), out)
-
-        full = torch.zeros((H, W), device=DEVICE, dtype=torch.float32)
-        full[cy0:cy1, cx0:cx1] = out
-        return full
-
-
-SHARED_SDMATTE = SDMatteRefiner()
-
-
 def _refiner_available(model_id: str, name: str) -> tuple[bool, str]:
-    if model_id == "sdmatte":
-        if DEVICE.type != "cuda":
-            return False, "SDMatte richiede una GPU NVIDIA (CUDA)."
-        from .sdmatte_net import SDMATTE_SRC
-        if not (SDMATTE_SRC / "modeling" / "SDMatte" / "meta_arch.py").is_file():
-            return False, f"Codice SDMatte mancante in {SDMATTE_SRC}: copia la cartella third_party\\SDMatte."
-        try:
-            import diffusers  # noqa: F401
-        except ImportError:
-            return False, "Pacchetto diffusers mancante: rilancia install.ps1 (requirements.txt)."
     if resolve_model_path(model_id) is not None:
         return True, ""
     return False, f"Modello {name} non scaricato: apri Impostazioni (⚙) in alto a destra e premi DOWNLOAD."
@@ -978,7 +760,7 @@ def _refiner_available(model_id: str, name: str) -> tuple[bool, str]:
 
 class ViTMatteEngine:
     """Rifinitura alpha partendo direttamente dalla Roto SAM (.mov) dello Step 1, senza ricalcolo SAM 3.
-    Il raffinatore (ViTMatte o SDMatte) lavora sul ritaglio dell'oggetto con il trimap parametrico."""
+    Il raffinatore (ViTMatte) lavora sul ritaglio dell'oggetto con il trimap parametrico."""
     needs_mask = False
     needs_sam_video = True
     supports_keyframes = False
@@ -1017,7 +799,7 @@ class ViTMatteEngine:
 
     def roi_summary(self) -> str:
         return (f"da Roto SAM + {self.model_name} (erode={self.erode_px}, dilate={self.dilate_px}"
-                f"{self.params.describe(self.model_id == 'sdmatte')})")
+                f"{self.params.describe()})")
 
     def step_with_mask(self, frame: np.ndarray, mask_u8: np.ndarray) -> torch.Tensor:
         return self.refiner.refine_mask_u8(frame, mask_u8, self.work_short, self.erode_px, self.dilate_px,
@@ -1028,16 +810,6 @@ class ViTMatteEngine:
         gc.collect()
         if DEVICE.type == "cuda":
             torch.cuda.empty_cache()
-
-
-class SDMatteEngine(ViTMatteEngine):
-    """Rifinitura alpha con SDMatte (MIT) partendo dalla Roto SAM (.mov): più pesante ma più fine su capelli,
-    bordi complessi e oggetti trasparenti."""
-    key, label, default_work = "sdmatte", "SDMatte (da Roto SAM)", None
-    model_id = "sdmatte"
-
-    def __init__(self):
-        super().__init__(SHARED_SDMATTE)
 
 
 class SAM3ViTMatteEngine:
@@ -1077,7 +849,7 @@ class SAM3ViTMatteEngine:
 
     def roi_summary(self) -> str:
         return (f"{self.sam.roi_summary()} + {self.model_name} (erode={self.erode_px}, dilate={self.dilate_px}"
-                f"{self.params.describe(self.model_id == 'sdmatte')})")
+                f"{self.params.describe()})")
 
     def _refine(self, frame: np.ndarray, sam_alpha: torch.Tensor) -> torch.Tensor:
         m_u8 = (sam_alpha > 0.5).to(torch.uint8).cpu().numpy() * 255
@@ -1123,34 +895,17 @@ class SAM3ViTMatteEngine:
             torch.cuda.empty_cache()
 
 
-class SAM3SDMatteEngine(SAM3ViTMatteEngine):
-    """Come SAM 3 → ViTMatte, ma con SDMatte (MIT) come raffinatore finale."""
-    key, label, default_work = "sam3_sdmatte", "SAM 3 → SDMatte", None
-    model_id = "sdmatte"
-    two_pass = True     # SAM 3 e SDMatte insieme non stanno in 16 GB: la pipeline li esegue in sequenza
-
-    def __init__(self):
-        super().__init__(SHARED_SDMATTE)
-
-
 ENGINES = {
     "matanyone_e": MatAnyoneEngine("matanyone_e", "MatAnyone-E", "matanyone_e", "matanyone_e.model.matanyone_e",
                                    "MatAnyoneE", "matanyone_e_checkpoint", default_work=None),
-    "matanyone2": MatAnyoneEngine("matanyone2", "MatAnyone 2", "matanyone2", "matanyone2.model.matanyone2",
-                                  "MatAnyone2", "matanyone2_checkpoint", default_work=720),
-    "vrmbg3": VRMBGEngine(),
     "sam3": SAM3Engine(),
     "vitmatte": ViTMatteEngine(),
     "sam3_vitmatte": SAM3ViTMatteEngine(),
-    "sdmatte": SDMatteEngine(),
-    "sam3_sdmatte": SAM3SDMatteEngine(),
 }
 
 # nomi brevi e suffissi file in uscita
-FILE_TAG = {"matanyone_e": "MAE", "matanyone2": "MA2", "vrmbg3": "VRMBG3", "sam3": "SAM",
-            "vitmatte": "VITM", "sam3_vitmatte": "VITM", "sdmatte": "SDM", "sam3_sdmatte": "SDM"}
-FILE_SUFFIX = {"matanyone_e": "_mask", "matanyone2": "_mask", "vrmbg3": "_mask", "sam3": "_sam",
-               "vitmatte": "_mask", "sam3_vitmatte": "_mask", "sdmatte": "_mask", "sam3_sdmatte": "_mask"}
+FILE_TAG = {"matanyone_e": "MAE", "sam3": "SAM", "vitmatte": "VITM", "sam3_vitmatte": "VITM"}
+FILE_SUFFIX = {"matanyone_e": "_mask", "sam3": "_sam", "vitmatte": "_mask", "sam3_vitmatte": "_mask"}
 
 
 def get_engine(key: str):

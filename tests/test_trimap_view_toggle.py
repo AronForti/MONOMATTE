@@ -28,12 +28,12 @@ class _S:
 
 
 app.SESSIONS["__t"] = _S()
-_, vm = app.ui_trimap_visibility("matanyone2", "__t")
+_, vm = app.ui_trimap_visibility("matanyone_e", "__t")
 check("vista Trimap attiva + motore senza trimap -> Mask", vm.get("value") == "mask"
       and app.SESSIONS["__t"].view_mode == "mask")
 app.SESSIONS["__t"].view_mode = "trimap"
-_, vm = app.ui_trimap_visibility("sdmatte", "__t")
-check("vista Trimap mantenuta con SDMatte", "value" not in vm and app.SESSIONS["__t"].view_mode == "trimap")
+_, vm = app.ui_trimap_visibility("vitmatte", "__t")
+check("vista Trimap mantenuta con ViTMatte", "value" not in vm and app.SESSIONS["__t"].view_mode == "trimap")
 del app.SESSIONS["__t"]
 
 print(f"\n{'FALLITI ' + str(fails) if fails else 'TUTTI OK'}")

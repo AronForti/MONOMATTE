@@ -1,5 +1,5 @@
 """Collaudo headless della vista Trimap e dei parametri trimap dedicati (03 // REFINE), più SDMatte se scaricato.
-Uso: .venv\\Scripts\\python.exe tests\\test_trimap_view.py [--sdmatte]
+Uso: .venv\\Scripts\\python.exe tests\\test_trimap_view.py
 Scrive le immagini di confronto in tests/out/trimap/."""
 import sys
 import time
@@ -45,10 +45,11 @@ if demo is not None:
           choices[-3:] == ["trimap", "refine", "cutout"], str(choices))
     check("UI: controlli trimap dedicati in 03 // REFINE",
           all(x in labels for x in ("Banda adattiva (% oggetto)", "Banda minima (px)", "Nucleo max (% spessore)",
-                                    "Vincola al trimap", "Trasparente (SDMatte)")), "")
-    check("UI: SDMatte nel menu Motore", any(getattr(b, "label", None) == "Motore" and
-                                            any((c[1] if isinstance(c, (tuple, list)) else c) == "sdmatte"
-                                                for c in b.choices) for b in demo.blocks.values()), "")
+                                    "Vincola al trimap")), "")
+    motori = [[c[1] if isinstance(c, (tuple, list)) else c for c in b.choices]
+              for b in demo.blocks.values() if getattr(b, "label", None) == "Motore"]
+    check("UI: nel menu Motore solo ViTMatte e MatAnyone-E", motori == [["vitmatte", "matanyone_e"]], str(motori))
+    check("UI: nessun controllo SDMatte", "Trasparente (SDMatte)" not in labels, "")
 
 res = app.ui_load(str(VIDEO), "person", 0.5, None, progress=P)
 sid = res[0]
@@ -75,7 +76,7 @@ cv2.imwrite(str(OUT / "trimap_default.png"), raw)
 cv2.imwrite(str(OUT / "trimap_overlay_default.png"), cv2.cvtColor(view, cv2.COLOR_RGB2BGR))
 band0 = int(unk.sum())
 
-img2, _ = app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True, False)
+img2, _ = app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True)
 view2 = unwrap(img2)
 tri2 = app._trimap_raw(s, "person", 0.5, 3, 3)
 band2 = int((tri2 == 128).sum())
@@ -95,9 +96,9 @@ app.ui_click("add", sid, gr.SelectData(None, {"index": [5, 5], "value": None, "s
 check("click ignorati in vista Trimap", int(s.editor.final_mask().sum()) == before, "")
 
 # Refine ViTMatte con parametri custom vs default: risultato diverso, cache separata
-app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 0.0, 2, 45, True, False)
+app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 0.0, 2, 45, True)
 a_def = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "vitmatte", "native", 10, 3, 3)[0])[..., 0]
-app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True, False)
+app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True)
 a_ad = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "vitmatte", "native", 10, 3, 3)[0])[..., 0]
 soft_def = int(((a_def > 5) & (a_def < 250)).sum())
 soft_ad = int(((a_ad > 5) & (a_ad < 250)).sum())
@@ -105,29 +106,6 @@ cv2.imwrite(str(OUT / "vitmatte_default.png"), a_def)
 cv2.imwrite(str(OUT / "vitmatte_adattiva_4pct.png"), a_ad)
 check("ViTMatte: la banda adattiva cambia l'alpha (più pixel morbidi)", soft_ad > soft_def,
       f"morbidi {soft_def} -> {soft_ad}")
-
-if "--sdmatte" in sys.argv:
-    ok, why = app.ENGINES["sdmatte"].available()
-    check("SDMatte disponibile", ok, why)
-    if ok:
-        app.ui_trimap_params(sid, "person", 0.5, "sdmatte", "native", 10, 3, 3, 2.0, 2, 45, True, False)
-        t0 = time.time()
-        a_sd = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "sdmatte", "native", 10, 3, 3)[0])[..., 0]
-        t_first = time.time() - t0
-        app.refine_cache_clear = None
-        s.refine_cache.clear()
-        t0 = time.time()
-        a_sd2 = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "sdmatte", "native", 10, 3, 3)[0])[..., 0]
-        t_second = time.time() - t0
-        cv2.imwrite(str(OUT / "sdmatte_adattiva_2pct.png"), a_sd)
-        soft = int(((a_sd > 5) & (a_sd < 250)).sum())
-        cover = float((a_sd > 127).mean())
-        check("SDMatte: alpha valido, morbido sui bordi, deterministico",
-              a_sd.shape == a_def.shape and soft > 0 and 0.01 < cover < 0.9 and
-              int(np.abs(a_sd.astype(int) - a_sd2.astype(int)).max()) <= 2,
-              f"morbidi={soft} copertura={cover:.3f} 1°={t_first:.1f}s 2°={t_second:.2f}s "
-              f"VRAM picco={__import__('torch').cuda.max_memory_allocated() / 2**30:.2f} GB")
-        app.ENGINES["sdmatte"].end()
 
 app.CUR_REFINE_PARAMS[0] = DEFAULT_PARAMS
 ok_n = sum(1 for _, c in results if c)

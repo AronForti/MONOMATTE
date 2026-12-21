@@ -1,5 +1,6 @@
 # MONOMATTE - installazione e aggiornamento dell'ambiente Python (uv + Python 3.12 + PyTorch CUDA 12.8)
-# La lancia Avvia_MONOMATTE.bat al primo avvio, e l'aggiornamento automatico quando cambiano le dipendenze.
+# La lancia MONOMATTE.exe al primo avvio (finestra di installazione), e l'aggiornamento automatico quando
+# cambiano le dipendenze.
 # A mano: tasto destro > "Esegui con PowerShell", oppure:  powershell -ExecutionPolicy Bypass -File install.ps1
 # Collaudi: -ThirdPartyOnly [-ThirdPartyDir <cartella>] scarica solo il codice dei modelli;
 #           -UvOnly [-ForceLocalUv] [-ToolsDir <cartella>] prepara solo uv;
@@ -18,7 +19,7 @@ $ProgressPreference = 'SilentlyContinue'
 $env:UV_LINK_MODE = 'copy'   # cache uv e venv su dischi diversi: niente hardlink
 $root = $PSScriptRoot
 $py = Join-Path $root '.venv\Scripts\python.exe'
-$okFile = Join-Path $root '.venv\.monomatte-ok'   # scritto solo a installazione completata (lo legge il .bat)
+$okFile = Join-Path $root '.venv\.monomatte-ok'   # scritto solo a installazione completata (lo legge MONOMATTE.exe)
 $tp = if ($ThirdPartyDir) { $ThirdPartyDir } else { Join-Path $root 'third_party' }
 $tools = if ($ToolsDir) { $ToolsDir } else { Join-Path $root '.tools' }
 $UvVersion = '0.12.17'
@@ -43,10 +44,14 @@ function Expand-Zip($zip, $dest) {
 
 # Codice dei modelli dai repository ufficiali, a commit fissi (non e' incluso nel pacchetto di MONOMATTE)
 $ThirdParty = @(
-    @{ Name = 'MatAnyone-E'; Repo = 'Shuyun-Wang/MatAnyone-E';    Commit = 'f1c41bf2f6f05a15e32378956ffe39f643301818'; Editable = $true;  Optional = $false },
-    @{ Name = 'MatAnyone2';  Repo = 'pq-yang/MatAnyone2';         Commit = '0079197acd6d16a741f71558809c06c586c579e0'; Editable = $true;  Optional = $false },
-    @{ Name = 'sam3';        Repo = 'facebookresearch/sam3';      Commit = 'a922b94a49a24e442a452361d1cc661bd969d2f4'; Editable = $true;  Optional = $false },
-    @{ Name = 'SDMatte';     Repo = 'vivoCameraResearch/SDMatte'; Commit = 'c3ea6949f270d253539a2bda2ad290e127934de9'; Editable = $false; Optional = $true }
+    @{ Name = 'MatAnyone-E'; Repo = 'Shuyun-Wang/MatAnyone-E'; Commit = 'f1c41bf2f6f05a15e32378956ffe39f643301818'; Editable = $true; Optional = $false },
+    @{ Name = 'sam3';        Repo = 'facebookresearch/sam3';   Commit = 'a922b94a49a24e442a452361d1cc661bd969d2f4'; Editable = $true; Optional = $false }
+)
+# Codice di motori tolti da MONOMATTE (MatAnyone 2, SDMatte): si cancella se l'ha scaricato install.ps1.
+# Le copie di sviluppo (git clone) non si toccano.
+$Obsolete = @(
+    @{ Name = 'MatAnyone2'; Package = 'matanyone2' },
+    @{ Name = 'SDMatte';    Package = '' }
 )
 
 function Get-Uv {
@@ -145,6 +150,21 @@ function Get-AllThirdParty {
     }
 }
 
+function Remove-ObsoleteThirdParty {
+    foreach ($old in $Obsolete) {
+        $dest = Join-Path $tp $old.Name
+        if (-not (Test-Path $dest)) { continue }
+        if (Test-Path (Join-Path $dest '.git')) { continue }
+        if (-not (Test-Path (Join-Path $dest '.monomatte-commit'))) { continue }
+        Write-Host ('== Tolgo il codice di ' + $old.Name + ' (motore non piu presente in MONOMATTE)')
+        if ($old.Package -and (Test-Path $py)) {
+            & $uv pip uninstall --python $py $old.Package
+            $global:LASTEXITCODE = 0
+        }
+        Remove-Item -Recurse -Force $dest -ErrorAction SilentlyContinue
+    }
+}
+
 if ($UvOnly) { $uv = Get-Uv; Write-Host "uv: $uv"; & $uv --version; exit $LASTEXITCODE }
 if ($ThirdPartyOnly) { Get-AllThirdParty; Write-Host 'Codice dei modelli pronto.'; exit 0 }
 if ($FFmpegOnly) { $ff = Get-FFmpeg; & (Join-Path $ff 'ffmpeg.exe') -hide_banner -version | Select-Object -First 1; exit $LASTEXITCODE }
@@ -168,8 +188,9 @@ Write-Host '== Dipendenze'
 if ($LASTEXITCODE -ne 0) { throw "installazione dipendenze fallita ($LASTEXITCODE)" }
 
 Get-AllThirdParty
+Remove-ObsoleteThirdParty
 
-Write-Host '== Codice dei modelli (MatAnyone-E, MatAnyone 2, SAM 3) senza dipendenze extra'
+Write-Host '== Codice dei modelli (MatAnyone-E, SAM 3) senza dipendenze extra'
 $editable = @()
 foreach ($dep in $ThirdParty) {
     if ($dep.Editable) { $editable += '-e'; $editable += (Join-Path $tp $dep.Name) }
@@ -178,7 +199,7 @@ foreach ($dep in $ThirdParty) {
 if ($LASTEXITCODE -ne 0) { throw "installazione pacchetti modelli fallita ($LASTEXITCODE)" }
 
 Write-Host '== Controllo'
-& $py -c "import torch, sam3, matanyone_e, matanyone2, diffusers; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+& $py -c "import torch, sam3, matanyone_e, transformers; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
 if ($LASTEXITCODE -ne 0) { throw "controllo import fallito ($LASTEXITCODE)" }
 & (Join-Path $ffBin 'ffprobe.exe') -hide_banner -version | Select-Object -First 1
 if ($LASTEXITCODE -ne 0) { throw "controllo ffprobe fallito ($LASTEXITCODE)" }

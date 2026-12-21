@@ -32,7 +32,7 @@ TOP = "MONOMATTE"
 # immagini della documentazione restano solo su GitHub.
 INCLUDE = [
     "app.py", "cli.py", "stabilizza.py", "requirements.txt", "install.ps1", "Avvia_MONOMATTE.bat",
-    "scarica_vrmbg.ps1", "README.md", "CHANGELOG.md", "LICENSE",
+    "README.md", "CHANGELOG.md", "LICENSE",
     "monomatte/*.py", "tools/apply_update.py", "docs/*.md",
 ]
 REQUIRED = [

@@ -35,6 +35,7 @@ from monomatte.models import (
     MODEL_SPECS,
     ModelStatus,
     all_model_statuses,
+    cleanup_removed_models,
     clear_hf_token,
     download_model,
     format_size,
@@ -59,10 +60,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ENGINE_CHOICES = [
     ("ViTMatte (da SAM)", "vitmatte"),
-    ("SDMatte (da SAM)", "sdmatte"),
     ("MatAnyone-E (attori)", "matanyone_e"),
-    ("MatAnyone 2 (720p)", "matanyone2"),
-    ("V-RMBG 3.0", "vrmbg3"),
 ]
 WORK_CHOICES = [("Nativa", "native"), ("1440p", "1440"), ("1080p", "1080"), ("720p", "720")]
 VIEW_CHOICES = [
@@ -77,16 +75,14 @@ VIEW_CHOICES = [
 _REFINE_VIEWS = ("refine", "cutout")
 _NOCLICK_VIEWS = ("trimap", "refine", "cutout")      # viste di sola lettura (niente click +/− sul viewer)
 _PARAM_VIEWS = ("trimap", "refine", "cutout")        # viste da ricalcolare quando cambiano i parametri 03 // REFINE
-_TRIMAP_ENGINES = ("vitmatte", "sdmatte")
-_SAM_CHAIN = ("sam3", "sam3_vitmatte", "sam3_sdmatte")
-_BATCH_CHAIN = {"vitmatte": "sam3_vitmatte", "sdmatte": "sam3_sdmatte"}
+_TRIMAP_ENGINES = ("vitmatte",)
+_SAM_CHAIN = ("sam3", "sam3_vitmatte")
+_BATCH_CHAIN = {"vitmatte": "sam3_vitmatte"}
 # Parametri trimap correnti (app desktop mono-utente: un solo set, aggiornato dai controlli di 03 // REFINE)
 CUR_REFINE_PARAMS: list[RefineParams] = [DEFAULT_PARAMS]
 STAB_CHOICES = [("Off", 0), ("1", 1), ("2", 2), ("3", 3)]
 WORK_DEFAULT = {
-    "vitmatte": "native", "matanyone_e": "native", "matanyone2": "720",
-    "sam3": "native", "sam3_vitmatte": "native", "vrmbg3": "native",
-    "sdmatte": "native", "sam3_sdmatte": "native",
+    "vitmatte": "native", "matanyone_e": "native", "sam3": "native", "sam3_vitmatte": "native",
 }
 VIDEO_EXTS = {".mov", ".mp4", ".mxf", ".avi", ".mkv", ".m4v", ".webm", ".mts", ".m2ts"}
 _SKIP_STEM_TAGS = ("_matte_MAE", "_matte_MA2", "_matte_VRMBG3", "_senza_filtro", "_preview")
@@ -835,19 +831,15 @@ def _refine_alpha_frame(s: Session, prompt: str | None = None, thr: float | None
             return a8_exp, f"export {fname}"
 
     rgb = _frame_rgb(s)
-    if eng_key == "vrmbg3":
-        m_u8 = None
-        mask_hash = "auto"
-    else:
-        _ensure_editor_synced(s, prompt, thr)
-        fm = s.editor.final_mask() if s.editor is not None else None
-        if fm is None or not fm.any():
-            return np.zeros(rgb.shape[:2], np.uint8), "maschera vuota"
-        m_u8 = np.ascontiguousarray(fm.astype(np.uint8) * 255)
-        mask_hash = hashlib.blake2b(m_u8.tobytes(), digest_size=8).hexdigest()
+    _ensure_editor_synced(s, prompt, thr)
+    fm = s.editor.final_mask() if s.editor is not None else None
+    if fm is None or not fm.any():
+        return np.zeros(rgb.shape[:2], np.uint8), "maschera vuota"
+    m_u8 = np.ascontiguousarray(fm.astype(np.uint8) * 255)
+    mask_hash = hashlib.blake2b(m_u8.tobytes(), digest_size=8).hexdigest()
 
     # 2. Cache in RAM per frame + parametri + hash maschera
-    wu_key = wu if eng_key in ("matanyone_e", "matanyone2") else 0
+    wu_key = wu if eng_key == "matanyone_e" else 0
     cache_key = (it.id, int(s.frame), eng_key, work_val, er, di, wu_key, p_sig, mask_hash)
     cached = s.refine_cache.get(cache_key)
     if cached is not None:
@@ -866,17 +858,13 @@ def _refine_alpha_frame(s: Session, prompt: str | None = None, thr: float | None
         progress(0.25, desc=f"Rifinisco frame {s.frame} ({eng_key})…")
     with GPU_LOCK:
         if eng_key in _TRIMAP_ENGINES:
-            if eng_key == "sdmatte":
-                SEG.offload()                     # SDMatte occupa diversi GB: libera prima SAM 3
-            if progress is not None and eng_key == "sdmatte" and eng.vit is None:
-                progress(0.3, desc="Carico SDMatte (la prima volta può richiedere qualche minuto)…")
             eng.load()
             try:
                 a_t = eng.refiner.refine_mask_u8(rgb, m_u8, work_short, er_p, di_p, params=params)
                 a8 = np.clip((a_t.float().cpu().numpy() * 255.0).round(), 0, 255).astype(np.uint8)
             finally:
                 eng.end()
-        elif eng_key in ("matanyone_e", "matanyone2"):
+        elif eng_key == "matanyone_e":
             SEG.offload()
             try:
                 a_t = eng.begin(rgb, m_u8, work_short=work_short, warmup=wu, erode=er_p, dilate=di_p)
@@ -884,12 +872,7 @@ def _refine_alpha_frame(s: Session, prompt: str | None = None, thr: float | None
             finally:
                 eng.end()
         else:
-            SEG.offload()
-            try:
-                a_t = eng.begin(rgb)
-                a8 = np.clip((a_t.float().cpu().numpy() * 255.0).round(), 0, 255).astype(np.uint8)
-            finally:
-                eng.end()
+            raise gr.Error(f"Motore non disponibile per l'anteprima: {eng_key}")
 
     s.refine_cache[cache_key] = a8
     while len(s.refine_cache) > 24:
@@ -2001,17 +1984,17 @@ def ui_refine_param_changed(sid, prompt, thr, engine, work, warmup, erode, dilat
 
 
 def ui_trimap_params(sid, prompt, thr, engine, work, warmup, erode, dilate,
-                     adaptive, min_band, core_max, clamp, transparent, progress=gr.Progress()):
-    """Aggiorna i parametri dedicati del trimap (ViTMatte / SDMatte) e ridisegna la vista se serve."""
+                     adaptive, min_band, core_max, clamp, progress=gr.Progress()):
+    """Aggiorna i parametri dedicati del trimap (ViTMatte) e ridisegna la vista se serve."""
     CUR_REFINE_PARAMS[0] = RefineParams(
         adaptive_pct=float(adaptive or 0.0), min_band=int(min_band or 2), core_max_pct=int(core_max or 45),
-        clamp=bool(clamp), transparent=bool(transparent),
+        clamp=bool(clamp),
     )
     return ui_refine_param_changed(sid, prompt, thr, engine, work, warmup, erode, dilate, progress=progress)
 
 
 def _view_choices(engine) -> list[tuple[str, str]]:
-    """Viste disponibili per il motore: «Trimap» solo per i motori che ne usano uno (ViTMatte / SDMatte)."""
+    """Viste disponibili per il motore: «Trimap» solo per i motori che ne usano uno (ViTMatte)."""
     if engine in _TRIMAP_ENGINES:
         return list(VIEW_CHOICES)
     return [c for c in VIEW_CHOICES if c[1] != "trimap"]
@@ -2034,15 +2017,8 @@ def ui_engine(engine):
     eng = ENGINES[engine]
     ok, why = eng.available()
     note = "" if ok else f"⚠️ {why}"
-    if engine == "matanyone2":
-        note = (note + "  \n" if note else "") + "Con 16 GB di VRAM MatAnyone 2 non regge il 1080p: tienilo a 720p."
-    elif engine == "sam3":
+    if engine == "sam3":
         note = (note + "  \n" if note else "") + "SAM 3 (video): ROI auto su dettagli piccoli + keyframe multipli → `<nome>_sam.mov`."
-    elif engine == "sdmatte":
-        note = (note + "  \n" if note else "") + (
-            "SDMatte (MIT, basato su Stable Diffusion 2): più lento e pesante (~4–5 GB VRAM), più fine su "
-            "capelli e trasparenze. Usa la maschera SAM come prompt; il trimap ne limita l'azione. "
-            "Al primo uso prepara una copia fp16 dei pesi (qualche minuto).")
     elif engine == "sam3_vitmatte":
         note = (note + "  \n" if note else "") + "SAM 3 (ROI auto + keyframe) → ViTMatte (Apache 2.0): alpha morbido → `<nome>_mask.mov`."
     return gr.update(value=WORK_DEFAULT[engine]), note
@@ -2057,9 +2033,7 @@ def _vram_warning(info, engine, work) -> str:
         s = int(work) / min(h, w)
         h, w = h * s, w * s
     need = {"vitmatte": 1.8, "matanyone_e": 0.6 + 6.5 * (h * w) / (3840 * 2160),
-            "matanyone2": 1.0 + 3.0 * ((h * w) / (1280 * 720)) ** 2,
-            "vrmbg3": 2.0, "sam3": 4.0, "sam3_vitmatte": 5.5,
-            "sdmatte": 4.5, "sam3_sdmatte": 8.0}.get(engine, 4.0)
+            "sam3": 4.0, "sam3_vitmatte": 5.5}.get(engine, 4.0)
     if free / 2**30 < need:
         return (f"⚠️ VRAM libera {free / 2**30:.1f} GB, servono circa {need:.1f} GB: chiudi Nuke/altre app GPU "
                 f"o riduci la risoluzione di lavoro, altrimenti sarà molto più lento.")
@@ -2305,7 +2279,7 @@ def ui_run(engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, 
 
                 LIVE_TRACKER.reset()
                 if engine not in _SAM_CHAIN:
-                    SEG.offload()                         # libera ~3.5 GB di VRAM per ViTMatte / MatAnyone / V-RMBG
+                    SEG.offload()                         # libera ~3.5 GB di VRAM per ViTMatte / MatAnyone-E
                 warn = _vram_warning(item.info, engine, work)
                 if warn:
                     log(f"[ui] {warn}")
@@ -2592,8 +2566,6 @@ _SOURCE_LABEL = {
 def _hf_status_html() -> str:
     links = (
         "<a href='https://huggingface.co/facebook/sam3' target='_blank' rel='noopener noreferrer'>accesso SAM 3</a>"
-        " · "
-        "<a href='https://huggingface.co/briaai/VRMBG-3.0' target='_blank' rel='noopener noreferrer'>accesso V-RMBG 3.0</a>"
         " · "
         "<a href='https://huggingface.co/settings/tokens' target='_blank' rel='noopener noreferrer'>crea token Read</a>"
     )
@@ -6145,7 +6117,7 @@ def build_ui() -> gr.Blocks:
                             erode = gr.Slider(0, 40, value=3, step=1, label="Erode")
                             dilate = gr.Slider(0, 40, value=3, step=1, label="Dilate")
                         warmup = gr.Slider(0, 30, value=10, step=1, label="Warmup frame rif. (MatAnyone)")
-                    with gr.Accordion("Trimap (ViTMatte / SDMatte)", open=False,
+                    with gr.Accordion("Trimap (ViTMatte)", open=False,
                                       elem_id="hm-trimap-acc") as trimap_acc:
                         gr.Markdown(
                             "**Erode** = nucleo certo (bianco), **Dilate** = banda incerta (grigio), in px a piena "
@@ -6161,8 +6133,6 @@ def build_ui() -> gr.Blocks:
                                                      elem_id="hm-tri-core")
                         with gr.Row():
                             tri_clamp = gr.Checkbox(value=True, label="Vincola al trimap", elem_id="hm-tri-clamp")
-                            sd_trans = gr.Checkbox(value=False, label="Trasparente (SDMatte)",
-                                                   elem_id="hm-sd-trans")
 
                 # --- 04 // EXPORT ---
                 with gr.Column(elem_classes="hm-card", elem_id="hm-sec-export"):
@@ -6261,7 +6231,7 @@ def build_ui() -> gr.Blocks:
                                 elem_classes="hm-hint")
 
                 with gr.Column(elem_classes="hm-modal-block"):
-                    gr.Markdown("02 // Token Hugging Face (per SAM 3 e V-RMBG 3.0)", elem_classes="hm-sec")
+                    gr.Markdown("02 // Token Hugging Face (per SAM 3)", elem_classes="hm-sec")
                     with gr.Row():
                         hf_token_box = gr.Textbox(
                             value="",
@@ -6402,13 +6372,13 @@ def build_ui() -> gr.Blocks:
         )
         refine_param_in = [sid, prompt, thr, engine, work, warmup, erode, dilate]
         trimap_in = [sid, prompt, thr, engine, work, warmup, erode, dilate,
-                     tri_adapt, tri_min_band, tri_core_max, tri_clamp, sd_trans]
+                     tri_adapt, tri_min_band, tri_core_max, tri_clamp]
         for _tc in (tri_adapt, tri_min_band, tri_core_max):
             _tc.release(
                 ui_trimap_params, trimap_in, [frame_img, overlay_html],
                 show_progress="full", show_progress_on=progress_targets,
             )
-        for _tc in (tri_clamp, sd_trans):
+        for _tc in (tri_clamp,):
             _tc.input(
                 ui_trimap_params, trimap_in, [frame_img, overlay_html],
                 show_progress="full", show_progress_on=progress_targets,
@@ -6637,6 +6607,8 @@ def main():
     log(f"[app] MONOMATTE {__version__} su http://127.0.0.1:{port}  (torch {torch.__version__}, "
         f"GPU {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'nessuna'})")
     UPDATER.start(log=log)
+    threading.Thread(target=cleanup_removed_models, kwargs={"log": log}, daemon=True,
+                     name="pulizia-modelli").start()
     demo = build_ui()
     demo.queue(default_concurrency_limit=1)
 

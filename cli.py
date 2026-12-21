@@ -2,7 +2,7 @@
 
 Esempi:
   .venv\\Scripts\\python.exe cli.py "D:\\riprese\\scena01.mov"
-  .venv\\Scripts\\python.exe cli.py clip1.mov clip2.mov --engine matanyone2 --work 720
+  .venv\\Scripts\\python.exe cli.py clip1.mov clip2.mov --engine matanyone_e --work 1080
   .venv\\Scripts\\python.exe cli.py clip.mov --ref 120 --prompt "person" --out D:\\matte
   .venv\\Scripts\\python.exe cli.py clip.mov --mask maschera_f0.png      (maschera tua sul frame --ref)
 """
@@ -41,23 +41,21 @@ def main(argv=None) -> int:
     ap.add_argument("--ref", type=int, default=0, help="frame di riferimento per la maschera")
     ap.add_argument("--mask", help="maschera PNG del frame di riferimento (salta SAM 3)")
     ap.add_argument("--sam-video", default=None,
-                    help="video Roto SAM (_sam.mov) da raffinare con --engine vitmatte/sdmatte (default: <nome>_sam.mov accanto al video)")
+                    help="video Roto SAM (_sam.mov) da raffinare con --engine vitmatte (default: <nome>_sam.mov accanto al video)")
     ap.add_argument("--keyframe", action="append", default=[],
-                    help="keyframe aggiuntivo FRAME:MASCHERA.png (ripetibile; per sam3 / sam3_vitmatte / sam3_sdmatte)")
+                    help="keyframe aggiuntivo FRAME:MASCHERA.png (ripetibile; per sam3 / sam3_vitmatte)")
     ap.add_argument("--work", default=None, help="risoluzione di lavoro: native | 1440 | 1080 | 720 (default per motore)")
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--erode", type=int, default=10)
     ap.add_argument("--dilate", type=int, default=10)
     ap.add_argument("--trimap-adaptive", type=float, default=0.0,
-                    help="ViTMatte/SDMatte: banda trimap extra in %% del lato maggiore dell'oggetto (default 0)")
+                    help="ViTMatte: banda trimap extra in %% del lato maggiore dell'oggetto (default 0)")
     ap.add_argument("--trimap-min-band", type=int, default=2,
-                    help="ViTMatte/SDMatte: banda incerta minima in px (default 2)")
+                    help="ViTMatte: banda incerta minima in px (default 2)")
     ap.add_argument("--trimap-core-max", type=int, default=45,
-                    help="ViTMatte/SDMatte: nucleo certo max in %% dello spessore dell'oggetto (default 45)")
+                    help="ViTMatte: nucleo certo max in %% dello spessore dell'oggetto (default 45)")
     ap.add_argument("--no-trimap-clamp", action="store_true",
-                    help="ViTMatte/SDMatte: non forzare alpha 1/0 fuori dalla banda incerta del trimap")
-    ap.add_argument("--transparent", action="store_true",
-                    help="SDMatte: oggetto trasparente (vetro, lenti, veli)")
+                    help="ViTMatte: non forzare alpha 1/0 fuori dalla banda incerta del trimap")
     ap.add_argument("--stabilize", type=int, default=2,
                     help="filtro anti-flicker nel tempo: raggio in frame (0 = spento, 2 = consigliato)")
     ap.add_argument("--export-unfiltered", action="store_true",
@@ -112,7 +110,7 @@ def main(argv=None) -> int:
                     ed = MaskEditor((proxy.height, proxy.width), gap=gap)
                     ed.set_instances(inst)
                     mask_full = upscale_mask(ed.final_mask(), info.width, info.height)
-                    if a.engine not in ("sam3", "sam3_vitmatte", "sam3_sdmatte"):
+                    if a.engine not in ("sam3", "sam3_vitmatte"):
                         seg.offload()
                 if a.keyframe:
                     extra_kfs[ref] = mask_full
@@ -131,7 +129,7 @@ def main(argv=None) -> int:
                              export_unfiltered=bool(a.export_unfiltered and not a.no_unfiltered),
                              refine_params=RefineParams(adaptive_pct=a.trimap_adaptive, min_band=a.trimap_min_band,
                                                         core_max_pct=a.trimap_core_max,
-                                                        clamp=not a.no_trimap_clamp, transparent=a.transparent))
+                                                        clamp=not a.no_trimap_clamp))
             last = [0.0]
 
             def prog(f, d):

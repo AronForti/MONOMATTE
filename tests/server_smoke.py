@@ -3,7 +3,7 @@
 Controlli:
   1. il server va in ascolto e GET / risponde 200 con il titolo MONOMATTE
   2. /gradio_api/info elenca gli endpoint dell'interfaccia
-  3. una chiamata reale via gradio_client: ui_engine("matanyone2") -> risoluzione 720
+  3. una chiamata reale via gradio_client: ui_engine("matanyone_e") -> risoluzione nativa
   4. un secondo avvio riconosce l'istanza aperta ed esce subito (niente doppioni)
   5. dopo la chiusura (taskkill /PID <pid> /T /F sul SOLO processo avviato qui) la porta è libera
 
@@ -76,9 +76,9 @@ def main():
 
         from gradio_client import Client
         c = Client(f"http://127.0.0.1:{PORT}/", verbose=False)
-        res = c.predict("matanyone2", api_name="/ui_engine")
+        res = c.predict("matanyone_e", api_name="/ui_engine")
         val = res[0].get("value") if isinstance(res[0], dict) else res[0]      # gr.update arriva come dict
-        check("chiamata reale ui_engine('matanyone2') -> 720", str(val) == "720", repr(res)[:140])
+        check("chiamata reale ui_engine('matanyone_e') -> nativa", str(val) == "native", repr(res)[:140])
 
         t1 = time.time()
         r2 = subprocess.run([str(PY), str(ROOT / "app.py")], cwd=str(ROOT), env=env, capture_output=True,

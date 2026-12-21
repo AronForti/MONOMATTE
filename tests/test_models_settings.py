@@ -160,7 +160,7 @@ def run_unit_tests():
         check("errore HTTP 404 gestito con messaggio pulito e zero .part residue",
               bool(err404) and not part_file.exists() and not dl_file.exists(), err404[:100])
 
-        # 4. Modelli gated (SAM 3 / V-RMBG 3.0) senza token HF -> istruzioni + link
+        # 4. Modello gated (SAM 3) senza token HF -> istruzioni + link
         mod._read_hf_token = lambda: None
         err_sam = ""
         try:
@@ -169,14 +169,6 @@ def run_unit_tests():
             err_sam = str(e)
         check("SAM 3 senza token HF chiede token con link facebook/sam3",
               "facebook/sam3" in err_sam and "token" in err_sam.lower(), err_sam[:120])
-
-        err_vr = ""
-        try:
-            mod.download_model("vrmbg3", token="")
-        except RuntimeError as e:
-            err_vr = str(e)
-        check("V-RMBG 3.0 senza token HF chiede token con link briaai/VRMBG-3.0",
-              "briaai/VRMBG-3.0" in err_vr and "token" in err_vr.lower(), err_vr[:120])
 
         # 5. Cartella modelli condivisa/NAS salvata in config.json e letta subito
         os.environ.pop("MONOMATTE_MODELS_DIR", None)

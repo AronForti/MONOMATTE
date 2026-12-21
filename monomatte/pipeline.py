@@ -38,7 +38,7 @@ class JobSettings:
     dilate: int = 10
     keep_png: bool = False                # conserva anche la sequenza PNG 16 bit
     stabilize: int = 2                    # filtro nel tempo: raggio in frame (0 = spento)
-    refine_params: Optional[RefineParams] = None   # trimap ViTMatte/SDMatte (None = default)
+    refine_params: Optional[RefineParams] = None   # trimap ViTMatte (None = default)
     export_unfiltered: bool = False       # se True esporta anche il matte senza filtro (disattivo di default)
 
 
@@ -229,7 +229,7 @@ def run_job(info: VideoInfo, proxy: Proxy, mask_full: Optional[np.ndarray], sett
     two_pass = False
     if (not multi_obj and supports_kf and getattr(eng, "two_pass", False) and keyframes
             and not needs_sam_vid):
-        # Catena con raffinatore pesante (SDMatte): prima SAM 3 su tutto il video, poi SAM esce dalla VRAM e
+        # Catena con raffinatore pesante (motore con two_pass): prima SAM 3 su tutto il video, poi SAM esce dalla VRAM e
         # lavora solo il raffinatore. Con entrambi in GPU una scheda da 16 GB satura e va ~4 volte più lenta.
         clean_obj_kfs = {1: dict(keyframes)}
         multi_obj = two_pass = True

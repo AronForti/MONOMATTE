@@ -217,10 +217,8 @@ def main():
     check("frame 48: tracking live sul nuovo frame", s.frame == 48 and len(s.editor.instances) >= 1, f"f={s.frame}")
 
     # Selettori motori Step 2
-    _, note = app.ui_engine("vrmbg3")
-    check("V-RMBG: nessun testo descrittivo", "ignora la selezione" not in note, note.replace("\n", " ")[:120])
-    upd, note = app.ui_engine("matanyone2")
-    check("MatAnyone 2: default 720p", upd.get("value") == "720", note.replace("\n", " ")[:80])
+    upd, note = app.ui_engine("matanyone_e")
+    check("MatAnyone-E: default nativa", upd.get("value") == "native", note.replace("\n", " ")[:80])
     upd_v, note_v = app.ui_engine("vitmatte")
     check("ViTMatte: default native e nessuna nota 'Raffina direttamente'", upd_v.get("value") == "native" and "Raffina direttamente" not in note_v, repr(note_v)[:100])
 
@@ -279,16 +277,6 @@ def main():
           out_me.exists() and "_mask" in out_me.stem and not unf_files and Path(prev_me).exists(),
           f"{out_me.name} | {s.active.detail}")
 
-    # EXPORT Alpha rifinito MatAnyone 2 (720p)
-    prev_m2_u, _, _, _, _ = run_all(app.ui_run_refine(
-        "matanyone2", "720", 10, 10, 10, sid,
-        stabilize=0, out_dir=str(OUT), progress=P,
-    ))
-    prev_m2 = unwrap(prev_m2_u)
-    out_m2 = Path(s.active.output_path)
-    check("Export Alpha rifinito MatAnyone 2 (720p, r=0): file e anteprima",
-          out_m2.exists() and Path(prev_m2).exists(),
-          f"{out_m2.name} | {s.active.detail}")
     app.ui_clear_queue(sid)
 
     # --- 2. Clip singola (keyframe multipli + sostituzione + preesistenza _sam/_mask) e Batch in 04 // EXPORT ---

@@ -17,16 +17,13 @@ DEFAULTS = {
     # Override opzionali per singoli checkpoint (se vuoti, vengono risolti dentro models_dir)
     "sam3_checkpoint": "",
     "matanyone_e_checkpoint": "",
-    "matanyone2_checkpoint": "",
     "vitmatte_model": "",
-    "vrmbg_model": "",
-    "sdmatte_model": "",
     "vitmatte_repo": "hustvl/vitmatte-base-distinctions-646",
     "output_dir": str(ROOT / "output"),
     "work_dir": str(ROOT / "temp"),
     "port": 7865,
     "proxy_max_side": 1280,
-    # Cartella di un'installazione ComfyUI che ha gia' i pesi di SAM 3 / MatAnyone 2 (facoltativa, vuota = spento)
+    # Cartella di un'installazione ComfyUI che ha gia' i pesi di SAM 3 (facoltativa, vuota = spento)
     "comfyui_dir": "",
     # Aggiornamenti dalle release GitHub (vedi monomatte/updater.py)
     "update_check": True,
@@ -45,12 +42,10 @@ def legacy_fallbacks() -> dict:
     comfy = Path(raw)
     return {
         "sam3": comfy / "models" / "sam3" / "sam3.pt",
-        "matanyone2": comfy / "custom_nodes" / "matanyone" / "checkpoint" / "matanyone2.pth",
     }
 
 URLS = {
     "matanyone_e_checkpoint": "https://github.com/Shuyun-Wang/MatAnyone-E/releases/download/v1.0.0/matanyone_e.pth",
-    "matanyone2_checkpoint": "https://github.com/pq-yang/MatAnyone2/releases/download/v1.0.0/matanyone2.pth",
 }
 
 
@@ -116,10 +111,7 @@ def save_user_config(updates: dict) -> Path:
 _KEY_TO_MODEL = {
     "sam3_checkpoint": "sam3",
     "matanyone_e_checkpoint": "matanyone_e",
-    "matanyone2_checkpoint": "matanyone2",
     "vitmatte_model": "vitmatte",
-    "vrmbg_model": "vrmbg3",
-    "sdmatte_model": "sdmatte",
 }
 
 

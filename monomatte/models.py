@@ -61,19 +61,6 @@ MODEL_SPECS: list[ModelSpec] = [
         ignore_patterns=("pytorch_model.bin", "*.md"),
     ),
     ModelSpec(
-        id="sdmatte",
-        name="SDMatte",
-        role="Step 2 · Dettaglio fine (pesante)",
-        size_hint="~12 GB (+2,6 GB copia fp16)",
-        license_note="MIT",
-        cfg_key="sdmatte_model",
-        gated=False,
-        dirname="SDMatte",
-        repo_id="LongfeiHuang/SDMatte",
-        ignore_patterns=("SDMatte_plus.pth", "*.md", ".gitattributes"),
-        access_url="https://github.com/vivoCameraResearch/SDMatte",
-    ),
-    ModelSpec(
         id="matanyone_e",
         name="MatAnyone-E",
         role="Step 2 · Attori / Capelli",
@@ -83,29 +70,6 @@ MODEL_SPECS: list[ModelSpec] = [
         gated=False,
         filename="matanyone_e.pth",
         url="https://github.com/Shuyun-Wang/MatAnyone-E/releases/download/v1.0.0/matanyone_e.pth",
-    ),
-    ModelSpec(
-        id="matanyone2",
-        name="MatAnyone 2",
-        role="Step 2 · Attori 720p",
-        size_hint="~140 MB",
-        license_note="Non comm.",
-        cfg_key="matanyone2_checkpoint",
-        gated=False,
-        filename="matanyone2.pth",
-        url="https://github.com/pq-yang/MatAnyone2/releases/download/v1.0.0/matanyone2.pth",
-    ),
-    ModelSpec(
-        id="vrmbg3",
-        name="V-RMBG 3.0",
-        role="Step 2 · Automatico",
-        size_hint="~850 MB",
-        license_note="Non comm.",
-        cfg_key="vrmbg_model",
-        gated=True,
-        dirname="VRMBG-3.0",
-        repo_id="briaai/VRMBG-3.0",
-        access_url="https://huggingface.co/briaai/VRMBG-3.0",
     ),
 ]
 
@@ -156,18 +120,12 @@ def _valid_model_path(spec: ModelSpec, p: Path) -> tuple[bool, int]:
         except OSError:
             return False, 0
         return (sz >= spec.min_bytes), sz
-    if spec.id == "sdmatte":
-        if not p.is_dir() or not (p / "unet" / "config.json").is_file():
-            return False, 0
-        w = [p / "SDMatte_fp16.safetensors", p / "SDMatte.pth"]
-        ok = any(f.is_file() and f.stat().st_size > 1_000_000_000 for f in w)
-        return (ok, _dir_size(p)) if ok else (False, 0)
     if not p.is_dir() or not (p / "config.json").is_file():
         return False, 0
     if spec.id == "vitmatte":
         has_w = (p / "model.safetensors").is_file() or (p / "pytorch_model.bin").is_file()
         return (has_w, _dir_size(p)) if has_w else (False, 0)
-    # directory modello generica (es. VRMBG-3.0): richiede almeno un file pesi
+    # directory modello generica: richiede almeno un file pesi
     weights = [f for f in p.rglob("*") if f.is_file() and f.suffix.lower() in (".safetensors", ".bin", ".pth", ".pt")]
     if not weights:
         return False, 0
@@ -204,17 +162,6 @@ def model_status(model_id: str) -> ModelStatus:
             ok, sz = _valid_model_path(spec, fb)
             if ok:
                 return ModelStatus(spec, True, fb, target, sz, "comfyui")
-
-    # 4. Per V-RMBG 3.0 controlla anche l'eventuale cache Hugging Face locale (se non isolata in test)
-    if spec.id == "vrmbg3" and os.environ.get("MONOMATTE_NO_HF_CACHE_FALLBACK") != "1":
-        try:
-            from huggingface_hub import snapshot_download
-            cached = Path(snapshot_download(spec.repo_id, local_files_only=True))
-            ok, sz = _valid_model_path(spec, cached)
-            if ok:
-                return ModelStatus(spec, True, cached, target, sz, "hf_cache")
-        except Exception:  # noqa: BLE001
-            pass
 
     return ModelStatus(spec, False, None, target, 0, "missing")
 
@@ -408,3 +355,58 @@ def download_model(model_id: str, token: Optional[str] = None,
     if progress:
         progress(1.0, f"{spec.name} pronto ({format_size(st.size_bytes)}).")
     return st
+
+
+# ---------------------------------------------------------------- pesi dei motori tolti
+# SDMatte, MatAnyone 2 e V-RMBG 3.0 non fanno più parte di MONOMATTE: i loro pesi rimasti nella cartella
+# modelli si cancellano da soli all'avvio (solo su un disco di questo PC, mai in una cartella di rete).
+REMOVED_MODEL_ITEMS = ("SDMatte", "matanyone2.pth", "VRMBG-3.0")
+
+
+def _is_local_dir(p: Path) -> bool:
+    """True se la cartella sta su un disco di questo PC (non su una condivisione o un'unità di rete)."""
+    try:
+        real = p.resolve()
+    except OSError:
+        return False
+    for s in (str(p), str(real)):
+        if s.startswith("\\\\") or s.startswith("//"):
+            return False
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        drive = os.path.splitdrive(str(real))[0]
+        if not drive:
+            return False
+        kind = ctypes.windll.kernel32.GetDriveTypeW(drive + "\\")
+        return kind in (2, 3, 6)          # DRIVE_REMOVABLE, DRIVE_FIXED, DRIVE_RAMDISK
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cleanup_removed_models(log: Callable[[str], None] = print, root: Path = ROOT,
+                           models_dir: Optional[Path] = None) -> int:
+    """Cancella dalla cartella modelli i pesi dei motori tolti. Non tocca mai una cartella di rete né la copia
+    di sviluppo (clone git). Restituisce i byte liberati."""
+    if os.environ.get("MONOMATTE_NO_MODEL_CLEANUP") == "1" or (root / ".git").exists():
+        return 0
+    base = models_dir if models_dir is not None else get_models_dir()
+    if not base.is_dir() or not _is_local_dir(base):
+        return 0
+    freed = 0
+    for name in REMOVED_MODEL_ITEMS:
+        p = base / name
+        if p.is_symlink() or not (p.is_dir() or p.is_file()):
+            continue
+        try:
+            size = _dir_size(p) if p.is_dir() else p.stat().st_size
+            if p.is_dir():
+                shutil.rmtree(p)
+            else:
+                p.unlink()
+            freed += size
+            log(f"[modelli] eliminato {p} ({format_size(size)}): motore non più presente in MONOMATTE")
+        except OSError as e:
+            log(f"[modelli] non riesco a eliminare {p}: {e}")
+    return freed
