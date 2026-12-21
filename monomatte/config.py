@@ -22,7 +22,7 @@ DEFAULTS = {
     "output_dir": str(ROOT / "output"),
     "work_dir": str(ROOT / "temp"),
     "port": 7865,
-    "proxy_max_side": 1280,
+    "proxy_max_side": 1920,
     # Cartella di un'installazione ComfyUI che ha gia' i pesi di SAM 3 (facoltativa, vuota = spento)
     "comfyui_dir": "",
     # Aggiornamenti dalle release GitHub (vedi monomatte/updater.py)

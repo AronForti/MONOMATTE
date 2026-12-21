@@ -6368,7 +6368,8 @@ def build_ui() -> gr.Blocks:
                             elem_id="hm-view-mode",
                         )
                 with gr.Column(elem_id="hm-viewer-stage"):
-                    frame_img = gr.Image(label="VIEWER", show_label=False, type="numpy",
+                    # Anche durante lo scorrimento evita la ricompressione WebP con perdita di Gradio.
+                    frame_img = gr.Image(label="VIEWER", show_label=False, type="numpy", format="png",
                                          interactive=False, elem_id="hm-frame", buttons=[])
                     preview = gr.Video(label="VIDEO PREVIEW", show_label=False, interactive=False, loop=True,
                                        visible=False, elem_id="hm-preview")

@@ -363,6 +363,11 @@ La finestra **`⚙`** scrive `config.json` da sola. A mano si possono usare ques
 | `port`, `proxy_max_side` | porta del server locale / lato massimo del proxy del viewer |
 | `update_check`, `update_skip`, `update_prerelease` | controllo aggiornamenti, versione saltata, accetta anche le pre-release |
 
+Il viewer usa lo stesso proxy in pausa e durante lo scorrimento. Il lato lungo predefinito è 1920 px.
+Per una clip UHD (3840×2160) l'anteprima è 1920×1080 e il proxy RGB occupa circa 9,3 GB al minuto a 25 fps,
+oltre alla cache delle immagini e alle eventuali maschere. I fotogrammi arrivano al viewer in PNG senza perdita.
+Per ridurre lo spazio imposta `"proxy_max_side": 1280` in `config.json` e riavvia l'app.
+
 Variabili d'ambiente: `MONOMATTE_MODELS_DIR`, `MONOMATTE_COMFYUI_DIR`, `MONOMATTE_UPDATE_CHECK=0` (niente controllo
 aggiornamenti), `MONOMATTE_BROWSER=1` (apre nel browser), `MONOMATTE_NO_MODEL_CLEANUP=1` (non cancella i pesi dei
 motori tolti), `MONOMATTE_NO_WELCOME=1` (niente finestra «Scegli i modelli»); per `install.ps1`

@@ -6,6 +6,9 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Anteprima più nitida anche scorrendo la timeline. Per le clip UHD si passa da 720p a 1080p senza ulteriore compressione con perdita. I file temporanei del video occupano 2,25 volte lo spazio precedente.
+
 ## [0.2.0] - 2026-12-21
 
 ### Novità
