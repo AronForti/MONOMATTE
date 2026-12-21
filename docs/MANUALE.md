@@ -109,11 +109,22 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 - **Prompt e soglia** di SAM 3 (es. `person` / `0.50`, `sunglasses lenses` / `0.35`), poi **Rileva** (o Invio).
   Il rilevamento testuale parte solo al caricamento e con *Rileva*: scorrendo la timeline non sovrascrive mai le
   tue correzioni.
+- **Ripetere Rileva**. Il primo clic salva un keyframe. Spegni gli oggetti indesiderati, poi spostati sul
+  fotogramma da correggere e premi di nuovo *Rileva* con lo stesso testo. Puoi cambiare la soglia.
+  SAM aggiorna i contorni degli oggetti attivi visibili e conserva i loro numeri. Ogni candidato viene usato
+  al massimo una volta e quelli in più vengono ignorati. Se SAM trova meno oggetti, quelli senza un nuovo
+  contorno mantengono la maschera corrente. Se non trova nulla, non viene aggiunto un keyframe.
+  In caso di dubbio viene scelto l'abbinamento più probabile. Controlla i numeri dopo movimenti rapidi
+  o sovrapposizioni e usa **Ctrl+Z** per annullare. Il nuovo contorno sostituisce anche le correzioni
+  dell'oggetto sul fotogramma corrente, quindi conviene aggiungere i punti dopo *Rileva*.
 - **Click sul viewer** (vista *Mask*):
   - **sinistro** = aggiungi zona (`+`), anche sopra un oggetto spento (es. gli occhiali sul volto);
   - **destro** = togli zona (`−`);
   - **sinistro o destro su un punto `+`/`−`** = elimina il punto e ricalcola la maschera;
   - **sinistro sul pallino numerato** (`1`, `2`…) = accende o spegne l'intero oggetto.
+  - **destro sul numero attivo** = vincola i punti a quell'oggetto. Un anello bianco indica il numero scelto.
+    Il vincolo resta attivo cambiando fotogramma e riguarda solo i punti. *Rileva* aggiorna tutti gli oggetti
+    attivi. Per tornare alla modalità automatica fai di nuovo clic destro sul numero o premi *Punti su … ×*.
 - **Keyframe automatici e tracking live**: ogni correzione salva il frame corrente come keyframe (tacche colorate
   sulla timeline). Spostando il frame, SAM 3 segue in anteprima la selezione attiva (~0,25–0,30 s a salto, istantaneo
   sui frame già visti). Se più avanti la maschera perde un dettaglio, correggi lì: nasce un altro keyframe, usato

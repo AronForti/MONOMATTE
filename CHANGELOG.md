@@ -6,7 +6,11 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+### Novità
+- Clic destro sul numero per aggiungere e togliere punti solo a quell'oggetto, anche cambiando fotogramma.
+
 ### Miglioramenti
+- Ripetendo **Rileva** con lo stesso testo aggiorni i contorni degli oggetti attivi in un nuovo keyframe senza moltiplicare i numeri. Puoi annullare con Ctrl+Z.
 - Anteprima più nitida anche scorrendo la timeline. Per le clip UHD si passa da 720p a 1080p senza ulteriore compressione con perdita. I file temporanei del video occupano 2,25 volte lo spazio precedente.
 
 ## [0.2.0] - 2026-12-21

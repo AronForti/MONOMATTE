@@ -49,7 +49,7 @@ from monomatte.pipeline import JobCancelled, JobSettings, run_job, unique_path
 from monomatte import updater as upd
 from monomatte.updater import UPDATER
 from monomatte.segment import (
-    Instance, MaskEditor, SHARED_SEG, extract_overlay_vectors, gap_to_proxy,
+    Instance, MaskEditor, SHARED_SEG, extract_overlay_vectors, gap_to_proxy, match_detections, separate_tracks,
     obj_color_hex, render_cutout, render_overlay, render_red_overlay, render_trimap_overlay, upscale_mask,
 )
 from monomatte.video_io import (
@@ -279,6 +279,7 @@ class QueueItem:
     user_cleared: bool = False
     frame_dirty: bool = False
     next_obj_id: int = 1
+    point_target: int = 0
     edited: bool = False
     status: str = "auto"            # auto | pronta | in_corso | completata | saltata | errore | interrotta
     detail: str = ""
@@ -603,9 +604,48 @@ def _sync_next_obj_id(it: QueueItem | None, ed: MaskEditor | None = None):
         ed.set_min_next_obj_id(hi)
 
 
+def _redetect(s: Session, prompt: str, thr: float) -> bool:
+    """Aggiorna solo le identità presenti, senza promuovere i candidati in più a nuovi oggetti."""
+    it = s.active
+    _ensure_editor_synced(s)
+    refs = {i.obj_id: i.mask for i in s.editor.instances if i.selected and i.mask.any()}
+    if not refs:
+        gr.Info("Nessun oggetto attivo visibile su questo fotogramma.")
+        return False
+    for f in sorted(it.keyframes, key=lambda k: abs(k - s.frame)):
+        if f == s.frame:
+            continue
+        previous = {i.obj_id: i.mask for i in it.keyframes[f].instances if i.selected}
+        if refs.keys() <= previous.keys():
+            refs = separate_tracks(refs, previous)
+            break
+    outside = {oid for oid, mask in refs.items() if not mask.any()}
+    with GPU_LOCK:
+        candidates = SEG.detect(_key(s), _frame_rgb(s), prompt, float(thr))
+    # Anche i contorni spenti sul frame possono riconoscere e scartare il proprio candidato.
+    visible = {i.obj_id: i.mask for i in s.editor.instances if not i.selected and i.mask.any()}
+    visible.update({oid: m for oid, m in refs.items() if oid not in outside})
+    matches = {oid: c for oid, c in match_detections(visible, candidates).items() if oid in refs}
+    if not matches:
+        gr.Info("Nessun contorno rilevato. Le maschere restano invariate.")
+        return False
+    _push_frame_undo(s)
+    for oid, candidate in matches.items():
+        candidate.obj_id = oid
+    # Segnaposto vuoto nel keyframe: al ritorno sul frame non ricreare la traccia duplicata.
+    for oid in outside:
+        matches[oid] = Instance(refs[oid], np.zeros(4, np.float32), 0.0, selected=False, obj_id=oid)
+    updated = [matches.get(i.obj_id, i) for i in s.editor.instances]
+    s.editor.set_instances(updated)
+    s.detected = copy.deepcopy(updated)
+    it.threshold = float(thr)
+    return True
+
+
 def _detect(s: Session, prompt: str, thr: float):
     it = s.active
     if it is not None:
+        it.point_target = 0
         it.prompt = (prompt or "person").strip() or "person"
         it.threshold = float(thr)
         if not it.keyframes:
@@ -792,11 +832,12 @@ def _ensure_editor_synced(s: Session, prompt: str | None = None, thr: float | No
     _sync_frame_editor(s, prompt=prompt, thr=thr)
 
 
-def _overlay_html(editor: MaskEditor | None) -> str:
+def _overlay_html(editor: MaskEditor | None, point_target: int = 0) -> str:
     """Payload nascosto con i vettori SVG (contorni SAM, badge numerati, pin +/−) per l'overlay zoom-adattivo."""
     vec = extract_overlay_vectors(editor)
     if not vec:
         return "<div class='hm-ov-payload'></div>"
+    vec["point_target"] = point_target
     raw = json.dumps(vec, separators=(",", ":"))
     return f"<div class='hm-ov-payload'>{_html.escape(raw)}</div>"
 
@@ -935,7 +976,7 @@ def _render_view(s: Session, view_mode: str | None = None, prompt: str | None = 
         return np.repeat(a8[..., None], 3, axis=2), f"Vista **Refine** B/N (frame {s.frame}) · {src_lbl}.", _overlay_html(None)
     # default: mask (overlay interattivo SAM: tint raster + contorni/badge/pin vettoriali SVG)
     _ensure_editor_synced(s, prompt, thr)
-    return render_overlay(rgb, s.editor, draw_graphics=False), _instances_text(s), _overlay_html(s.editor)
+    return render_overlay(rgb, s.editor, draw_graphics=False), _instances_text(s), _overlay_html(s.editor, s.active.point_target)
 
 
 def _kf_dropdown(s: Session | None):
@@ -982,6 +1023,8 @@ def _capture_frame_state(s: Session) -> dict:
     has_kf = bool(it is not None and f in it.keyframes)
     return {
         "frame": f,
+        "prompt": it.prompt,
+        "threshold": it.threshold,
         "instances": copy.deepcopy(s.editor.instances) if s.editor is not None else [],
         "detected": copy.deepcopy(s.detected),
         "has_kf": has_kf,
@@ -1005,6 +1048,8 @@ def _apply_frame_state(s: Session, snap: dict):
     s.detected = copy.deepcopy(snap.get("detected") or [])
     if it is not None:
         it.editor_frame = f
+        it.prompt = snap["prompt"]
+        it.threshold = snap["threshold"]
         if snap.get("has_kf"):
             kf_ed = MaskEditor((s.proxy.height, s.proxy.width), **_mask_shape_proxy(s))
             kf_ed.set_instances(copy.deepcopy(snap.get("kf_instances") or []))
@@ -1097,14 +1142,6 @@ def _auto_save_keyframe(s: Session):
             it.seed_mask = None
     it.frame_dirty = False
     # Non svuotiamo LIVE_TRACKER globalmente: ogni oggetto confronta la propria firma hash e invalida solo se modificato.
-
-
-def _sync_current_keyframe(s: Session):
-    """Se il frame corrente è già salvato tra i keyframe, ne aggiorna la copia con le sole istanze `authored`."""
-    it = s.active
-    if it is not None and s.frame in it.keyframes and s.editor is not None:
-        _sync_next_obj_id(it, s.editor)
-        _save_editor_as_kf(s, int(s.frame))
 
 
 def _queue_dropdown(s: Session | None):
@@ -1671,13 +1708,17 @@ def ui_detect(prompt, thr, sid, engine="vitmatte", work="native",
               warmup=10, erode=3, dilate=3, progress=gr.Progress()):
     s = _sess(sid)
     lbl = (prompt or "person").strip() or "person"
-    _push_frame_undo(s)
     progress(0.25, desc=f"Rilevo '{lbl}' (SAM 3)…")
-    _detect(s, prompt, thr)
-    if s.active is not None:
-        s.active.frame_dirty = True
-    _sync_current_keyframe(s)
-    _mark_edited(s)
+    it = s.active
+    if it.keyframes and lbl.casefold().split() == it.prompt.casefold().split():
+        changed = _redetect(s, lbl, thr)
+    else:
+        _push_frame_undo(s)
+        _detect(s, lbl, thr)
+        changed = True
+    if changed:
+        _auto_save_keyframe(s)
+        _mark_edited(s)
     s.view_mode = _norm_view_mode(s.view_mode)
     img, _, ov = _render_view(
         s, s.view_mode, prompt=prompt, thr=thr, engine=engine, work=work,
@@ -1713,7 +1754,7 @@ def ui_click(mode, sid, evt: gr.SelectData):
     prev_h = len(s.editor._history)
     x, y = int(evt.index[0]), int(evt.index[1])
     with GPU_LOCK:
-        s.editor.click(SEG, _key(s), _frame_rgb(s), x, y, mode)
+        s.editor.click(SEG, _key(s), _frame_rgb(s), x, y, mode, s.active.point_target)
     _sync_next_obj_id(s.active, s.editor)
     if len(s.editor._history) != prev_h:
         _commit_frame_undo(s, snap)
@@ -1731,7 +1772,7 @@ def ui_click(mode, sid, evt: gr.SelectData):
 def ui_viewer_action(action_json, sid):
     """Azioni mouse dirette sul viewer in vista Mask:
     - add (click SX), remove (click DX), del_pt (click SX/DX su un punto esistente),
-      toggle_inst (click SX sul pallino numerato di un'istanza).
+      toggle_inst (clic SX sul numero), target (clic DX sul numero).
     Ogni modifica salva automaticamente il frame corrente come keyframe."""
     if not action_json or not sid or sid not in SESSIONS or SESSIONS[sid].proxy is None:
         return gr.update(), gr.update(), gr.update()
@@ -1749,6 +1790,17 @@ def ui_viewer_action(action_json, sid):
                               **_mask_shape_proxy(s))
     _sync_next_obj_id(s.active, s.editor)
     op = act.get("op")
+    target = s.active.point_target
+    if op == "target":
+        oid = int(act.get("oid", 0))
+        if oid and not any(i.obj_id == oid and i.selected for i in s.editor.instances):
+            gr.Info("Riattiva l'oggetto con il clic sinistro prima di selezionarlo.")
+            return gr.update(), gr.update(), gr.update()
+        s.active.point_target = 0 if oid == target else oid
+        return gr.update(), _overlay_html(s.editor, s.active.point_target), gr.update()
+    if target and op != "toggle_inst" and not any(i.obj_id == target and i.selected for i in s.editor.instances):
+        gr.Info(f"Oggetto {target} assente. Sblocca i punti per modificare altri oggetti.")
+        return gr.update(), gr.update(), gr.update()
     snap = _capture_frame_state(s)
     prev_h = len(s.editor._history)
     if op in ("add", "remove"):
@@ -1756,10 +1808,10 @@ def ui_viewer_action(action_json, sid):
         if x < 0 or y < 0:
             return gr.update(), gr.update(), gr.update()
         with GPU_LOCK:
-            s.editor.click(SEG, _key(s), _frame_rgb(s), x, y, op)
+            s.editor.click(SEG, _key(s), _frame_rgb(s), x, y, op, target)
     elif op == "del_pt":
         with GPU_LOCK:
-            s.editor.delete_point(SEG, _key(s), _frame_rgb(s), int(act.get("inst", -1)), int(act.get("pt", -1)))
+            s.editor.delete_point(SEG, _key(s), _frame_rgb(s), int(act.get("inst", -1)), int(act.get("pt", -1)), target)
     elif op == "toggle_inst":
         s.editor.toggle_instance(int(act.get("inst", -1)))
     else:
@@ -1825,6 +1877,7 @@ def ui_reset(sid):
         _push_frame_undo(s)
     if s.editor is not None:
         s.editor.clear_all()
+        s.active.point_target = 0
     if s.active is not None:
         s.active.editor_frame = int(s.frame)
     _auto_save_keyframe(s)
@@ -3264,6 +3317,12 @@ VIEWER_ZOOM_JS = """
                     'data-inst': inst.n,
                     'data-selected': inst.selected ? '1' : '0'
                 });
+                if (inst.n === data.point_target) {
+                    bg.appendChild(svgEl('circle', {
+                        'r': '14', 'cx': '0', 'cy': '0', 'fill': 'none',
+                        'stroke': '#fff', 'stroke-width': '2.5', 'class': 'hm-target-ring'
+                    }));
+                }
                 bg.appendChild(svgEl('circle', {
                     'r': '10.5', 'cx': '0', 'cy': '0',
                     'fill': inst.selected ? (inst.color || '#ff6347') : '#252831',
@@ -3325,6 +3384,14 @@ VIEWER_ZOOM_JS = """
             if (!vecSvg) return;
             const parsed = readOverlayData();
             const data = parsed.data;
+            const lock = document.getElementById('hm-point-target');
+            if (lock) {
+                const oid = data && data.point_target;
+                const text = oid ? 'Punti su ' + oid + ' ×' : 'Clic destro sul numero per fissare i punti';
+                if (lock.textContent !== text) lock.textContent = text;
+                if (lock.disabled !== !oid) lock.disabled = !oid;
+                lock.onclick = oid ? () => dispatchViewerAction({op: 'target', oid: 0}) : null;
+            }
             if (!media || !media.complete || media.naturalWidth < 2 || media.naturalHeight < 2 || !data || !data.w || !data.h) {
                 vecSvg.style.display = 'none';
                 return;
@@ -3506,6 +3573,7 @@ VIEWER_ZOOM_JS = """
                 if (Math.hypot(clientX - cx, clientY - cy) <= 13) {
                     return {
                         op: 'toggle_inst',
+                        oid: Number(el.dataset.inst),
                         inst: parseInt(el.getAttribute('data-idx') || '0', 10),
                         el: el
                     };
@@ -3622,6 +3690,7 @@ VIEWER_ZOOM_JS = """
                     e.preventDefault();
                     e.stopPropagation();
                     if (e.button === 0) dispatchViewerAction({ op: 'toggle_inst', inst: hit.inst });
+                    else dispatchViewerAction({ op: 'target', oid: hit.oid });
                     return;
                 }
                 const pt = clientToImagePixel(media, e.clientX, e.clientY);
@@ -5723,6 +5792,19 @@ html, body {
 #hm-queue-row button, #hm-kf-row button, #hm-tool-row button, #hm-prompt-row button, #hm-export-bar button {
     padding: 4px 7px !important;
 }
+#hm-point-target {
+    font: 11px/1.2 var(--mg-mono);
+    color: #fff;
+    background: var(--mg-blue);
+    border-radius: 3px;
+    cursor: pointer;
+    width: 100%;
+}
+#hm-point-target:disabled {
+    background: transparent;
+    color: #acb6c8;
+    cursor: default;
+}
 #hm-frame-slider {
     background: var(--mg-surface) !important;
     border: 1px solid var(--mg-line) !important;
@@ -6297,6 +6379,8 @@ def build_ui() -> gr.Blocks:
                         detect_btn = gr.Button("Rileva", size="sm", elem_id="hm-detect-btn", scale=1, min_width=56)
                     with gr.Row(elem_id="hm-tool-row"):
                         reset_btn = gr.Button("Cancella tutto", size="sm", elem_id="hm-reset-btn", scale=1, min_width=112)
+                        gr.HTML('<button type="button" id="hm-point-target" disabled>'
+                                'Clic destro sul numero per fissare i punti</button>', padding=False, min_width=130)
                     with gr.Accordion("Mask Filters", open=False):
                         gap_px = gr.Slider(0, 40, value=0, step=1,
                                            label="Despot")

@@ -254,6 +254,61 @@ def local_change(diff: np.ndarray, x: int, y: int, radius: int, k: int) -> Optio
     return _component_near(d8, x, y, 0)
 
 
+def separate_tracks(current: dict[int, np.ndarray], previous: dict[int, np.ndarray]) -> dict[int, np.ndarray]:
+    """Se due tracce collassano, stima il moto comune dagli altri oggetti rimasti distinti."""
+    ids = list(current.keys() & previous.keys())
+    if len(ids) < 3:
+        return current
+    areas = {oid: np.count_nonzero(current[oid]) for oid in ids}
+    collisions = set()
+    for k, oid in enumerate(ids):
+        for other in ids[:k]:
+            overlap = np.count_nonzero(current[oid] & current[other])
+            if overlap > 0.6 * min(areas[oid], areas[other]):
+                collisions.update((oid, other))
+    anchors = set(ids) - collisions
+    if not collisions or not anchors:
+        return current
+
+    def center(mask):
+        x, y, w, h = cv2.boundingRect(mask.view(np.uint8))
+        return np.array([x + w / 2, y + h / 2])
+
+    offsets = [center(current[i]) - center(previous[i]) for i in anchors]
+    dx, dy = np.median(offsets, axis=0)
+    result = current.copy()
+    for oid in collisions:
+        old = previous[oid]
+        result[oid] = cv2.warpAffine(old.view(np.uint8), np.float32([[1, 0, dx], [0, 1, dy]]),
+                                     old.shape[::-1], flags=cv2.INTER_NEAREST).astype(bool)
+    return result
+
+
+def match_detections(references: dict[int, np.ndarray], candidates: list[Instance]) -> dict[int, Instance]:
+    """Assegnazione globale uno a uno. A parità di sovrapposizione favorisce posizione e scala simili."""
+    from scipy.optimize import linear_sum_assignment
+
+    if not references or not candidates:
+        return {}
+    ids = list(references)
+    scores = np.empty((len(ids), len(candidates)))
+    areas = [np.count_nonzero(c.mask) for c in candidates]
+    for row, oid in enumerate(ids):
+        mask = references[oid]
+        area = np.count_nonzero(mask)
+        x, y, w, h = cv2.boundingRect(mask.view(np.uint8))
+        for col, candidate in enumerate(candidates):
+            x0, y0, x1, y1 = candidate.box
+            intersection = np.count_nonzero(mask & candidate.mask)
+            iou = intersection / max(1, area + areas[col] - intersection)
+            distance = np.hypot((x0 + x1 - 2*x - w) / max(1, 2*w),
+                                (y0 + y1 - 2*y - h) / max(1, 2*h))
+            scale = min(area, areas[col]) / max(1, area, areas[col])
+            scores[row, col] = 4 * iou + 1 / (1 + distance) + 0.5 * scale + 0.1 * candidate.score
+    rows, cols = linear_sum_assignment(scores, maximize=True)
+    return {ids[r]: candidates[c] for r, c in zip(rows, cols)}
+
+
 class MaskEditor:
     """Persone rilevate + zone aggiunte a mano. I click cambiano solo la zona cliccata;
     maschera finale = unione delle istanze selezionate, ognuna rifinita (chiudi fessure -> erode -> dilate -> smooth)."""
@@ -382,7 +437,7 @@ class MaskEditor:
         box = _clip_box((x0, y0, x1, y1), self.w, self.h, grow=0.02)
         return seg.predict(key, rgb, inst.points, box=box)
 
-    def click(self, seg: Segmenter, key, rgb, x: int, y: int, mode: str) -> str:
+    def click(self, seg: Segmenter, key, rgb, x: int, y: int, mode: str, target_id: int = 0) -> str:
         x = int(np.clip(x, 0, self.w - 1))
         y = int(np.clip(y, 0, self.h - 1))
         if mode == "toggle":
@@ -393,17 +448,22 @@ class MaskEditor:
             inst.selected = not inst.selected
             inst.authored = True
             return f"{self.name(inst).capitalize()} {'inclusa' if inst.selected else 'esclusa'}."
+        target = next((i for i in self.instances if i.obj_id == target_id and i.selected), None) if target_id else None
+        if target_id and target is None:
+            return "Oggetto assente in questo fotogramma."
         if mode == "add":
-            return self._add(seg, key, rgb, x, y)
+            return self._add(seg, key, rgb, x, y, target)
         if mode == "remove":
-            return self._remove(seg, key, rgb, x, y)
+            return self._remove(seg, key, rgb, x, y, target)
         return f"Modalità sconosciuta: {mode}"
 
-    def _add(self, seg: Segmenter, key, rgb, x: int, y: int) -> str:
-        if self._hit(x, y, True) is not None:
+    def _add(self, seg: Segmenter, key, rgb, x: int, y: int, target=None) -> str:
+        included = target.mask[y, x] if target is not None else self._hit(x, y, True) is not None
+        if included:
             return "Quel punto è già incluso nella maschera."
         self._push()
-        near = [i for i in self.instances if i.selected and _inside(_clip_box(i.box, self.w, self.h, 0.10), x, y)]
+        near = [target] if target is not None else [
+            i for i in self.instances if i.selected and _inside(_clip_box(i.box, self.w, self.h, 0.10), x, y)]
         for inst in sorted(near, key=lambda i: int(i.mask.sum())):
             old_pts = inst.points
             inst.points = _drop_near(old_pts, x, y, 0, self.radius / 3) + [(x, y, 1)]
@@ -416,6 +476,9 @@ class MaskEditor:
                 inst.authored = True
                 return f"Zona aggiunta alla {self.name(inst)} ({int(comp.sum())} px)."
             inst.points = old_pts
+        if target is not None:
+            self.undo()
+            return "SAM non ha esteso l'oggetto selezionato."
         # nessuna persona vicina si estende fin lì: zona a parte, segmentata dal solo click
         m = seg.predict(key, rgb, [(x, y, 1)])
         if not m[y, x]:
@@ -431,9 +494,9 @@ class MaskEditor:
         return (f"Aggiunta la zona {oid} ({int(m.sum())} px). "
                 "Se ha preso troppo: Annulla, oppure «Togli zona» sulla parte in più.")
 
-    def _remove(self, seg: Segmenter, key, rgb, x: int, y: int) -> str:
-        target = self._hit(x, y, True)
-        if target is None:
+    def _remove(self, seg: Segmenter, key, rgb, x: int, y: int, locked=None) -> str:
+        target = locked or self._hit(x, y, True)
+        if target is None or not target.mask[y, x]:
             return "Niente da togliere in quel punto."
         self._push()
         target.points = _drop_near(target.points, x, y, 1, self.radius / 3) + [(x, y, 0)]
@@ -442,7 +505,7 @@ class MaskEditor:
             self.undo()
             return ("SAM non ha separato una zona da togliere lì: prova un punto più all'interno della zona, "
                     "oppure escludi l'intera persona con «Includi / escludi».")
-        for inst in list(self.instances):      # la zona sparisce dalla maschera finale anche se più istanze la coprono
+        for inst in ([locked] if locked is not None else list(self.instances)):
             if inst.selected:
                 before = inst.mask
                 after = before & ~comp
@@ -452,10 +515,11 @@ class MaskEditor:
                     inst.authored = True
                     if not inst.mask.any():
                         if inst.manual:
-                            self.instances.remove(inst)
+                            self.instances = [i for i in self.instances if i is not inst]
                         else:
                             inst.selected = False
-        return f"Zona tolta dalla {self.name(target) if target in self.instances else 'maschera'} ({int(comp.sum())} px)."
+        name = self.name(target) if any(i is target for i in self.instances) else "maschera"
+        return f"Zona tolta dalla {name} ({int(comp.sum())} px)."
 
     def _replay_instance(self, seg: Segmenter, key, rgb, inst: Instance) -> bool:
         """Ricostruisce la maschera di un'istanza rigiocando i suoi punti superstiti dopo l'eliminazione di un pin."""
@@ -498,11 +562,13 @@ class MaskEditor:
                     inst.cut = comp.copy() if inst.cut is None else (inst.cut | comp)
         return bool(inst.mask.any())
 
-    def delete_point(self, seg: Segmenter, key, rgb, inst_idx: int, pt_idx: int) -> str:
+    def delete_point(self, seg: Segmenter, key, rgb, inst_idx: int, pt_idx: int, target_id: int = 0) -> str:
         """Elimina un singolo punto +/− esistente e ricalcola la maschera in modo pulito."""
         if not (0 <= inst_idx < len(self.instances)):
             return "Nessun punto da eliminare."
         inst = self.instances[inst_idx]
+        if target_id and inst.obj_id != target_id:
+            return "Punto di un altro oggetto."
         if not (0 <= pt_idx < len(inst.points)):
             return "Nessun punto da eliminare."
         self._push()
@@ -511,7 +577,7 @@ class MaskEditor:
         keep = self._replay_instance(seg, key, rgb, inst)
         if not keep:
             self.instances.pop(inst_idx)
-        if removed[2] == 0:
+        if removed[2] == 0 and not target_id:
             for other in list(self.instances):
                 if other is not inst and other.cut is not None:
                     other.authored = True
@@ -560,6 +626,8 @@ def extract_overlay_vectors(editor: Optional[MaskEditor]) -> Optional[dict]:
         return None
     instances_out: list[dict] = []
     for k, inst in enumerate(editor.instances):
+        if not inst.selected and not inst.mask.any():
+            continue
         oid = int(getattr(inst, "obj_id", 0) or 0) or (k + 1)
         col = obj_color_rgb(oid) if inst.selected else (156, 162, 176)
         hex_col = "#{:02x}{:02x}{:02x}".format(int(col[0]), int(col[1]), int(col[2]))
@@ -639,6 +707,8 @@ def render_overlay(rgb: np.ndarray, editor: Optional[MaskEditor], draw_graphics:
         return out
     thick = max(2, round(max(out.shape[:2]) / 640))
     for k, inst in enumerate(editor.instances):
+        if not inst.selected and not inst.mask.any():
+            continue
         oid = int(getattr(inst, "obj_id", 0) or 0) or (k + 1)
         col = obj_color_rgb(oid) if inst.selected else (150, 150, 150)
         cnts, _ = cv2.findContours(inst.mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
