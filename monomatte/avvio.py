@@ -192,12 +192,12 @@ _OVERLAY_HTML = """
       <div class="f l" style="top:128px">Mask Filters</div><div class="f p" style="top:164px">TRACCIA ROTO SAM</div></div>
     <div class="b side" style="top:295px;height:143px"><b>03 // REFINE</b>
       <div class="f l" style="top:33px;height:66px">Motore</div><div class="f l" style="top:103px">Avanzate</div></div>
-    <div class="b side" style="top:443px;height:245px"><b>04 // EXPORT</b>
+    <div class="b side" style="top:443px;height:233px"><b>04 // EXPORT</b>
       <div class="f p" style="top:33px">ESPORTA ROTO SAM</div><div class="f p" style="top:70px">ESPORTA ALPHA RIFINITO</div>
       <div class="f" style="top:106px;height:26px;right:172px">Stop</div>
       <div class="f" style="top:106px;height:26px;left:179px">Apri</div>
-      <b style="top:148px">BATCH</b><div class="f" style="top:177px;height:26px">Nessun file</div>
-      <div class="f p" style="top:213px;height:24px">AVVIA BATCH</div></div>
+      <b style="top:148px">BATCH</b><div class="f" style="top:170px;height:26px">Nessun file</div>
+      <div class="f p" style="top:200px;height:24px">AVVIA BATCH</div></div>
     <div class="b main tabs" style="top:44px;height:52px"><span>ORIGINAL</span><span>MASK</span><span>ALPHA</span>
       <span>OVERLAY</span><span>TRIMAP</span><span>REFINE</span><span>CUTOUT</span></div>
     <div class="b main stage" style="top:102px;bottom:119px"></div>

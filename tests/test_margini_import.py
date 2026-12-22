@@ -1,4 +1,4 @@
-"""Margini di 01 // IMPORT uguali a quelli di 02 // MASK, misurati nell'app vera (Edge headless, porte 7896/9237).
+"""Margini di 01 // IMPORT e della lista Batch in 04 // EXPORT uguali a quelli di 02 // MASK, misurati nell'app vera (Edge headless, porte 7896/9237).
 Uso: .venv\\Scripts\\python.exe tests\\test_margini_import.py
 """
 import shutil
