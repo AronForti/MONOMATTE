@@ -18,6 +18,8 @@ Installazione, primo avvio e aggiornamenti per chi usa l'app: vedi il [README](.
 1. Apri **MONOMATTE** dal collegamento sul Desktop o nel menu Start (è `MONOMATTE.exe` nella cartella di
    installazione, `%LOCALAPPDATA%\Programs\MONOMATTE`): si apre nella sua finestra desktop (WebView2 di Windows,
    niente tab del browser e nessuna finestra nera).
+   La finestra compare subito con l'interfaccia oscurata e i passi dell'avvio in corso; diventa utilizzabile appena
+   sono finiti. La prima apertura dopo l'accensione del PC è la più lunga.
 2. Per chiudere basta chiudere la finestra di MONOMATTE: si chiude tutto da solo.
 
 - Puoi trascinare video o cartelle **sopra il collegamento MONOMATTE** (si apre con quei file) o dentro la finestra

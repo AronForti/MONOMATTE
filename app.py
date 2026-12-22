@@ -2,6 +2,14 @@
 Avvio: MONOMATTE.exe (collegamento su Desktop e Start) oppure .venv\\Scripts\\python.exe app.py."""
 from __future__ import annotations
 
+if __name__ == "__main__":
+    # La finestra si apre prima di importare torch e gradio: monomatte/avvio.py poi carica questo file come modulo.
+    import sys as _sys
+    from monomatte import avvio as _avvio
+    _code = _avvio.main()
+    if _code is not None:
+        _sys.exit(_code)
+
 import copy
 from dataclasses import dataclass, field
 import functools
@@ -12,14 +20,11 @@ import json
 import os
 import re
 import shutil
-import socket
 import sys
 import threading
 import time
 import traceback
-import urllib.request
 import uuid
-import webbrowser
 from pathlib import Path
 
 import gradio as gr
@@ -27,6 +32,7 @@ import numpy as np
 import torch
 
 from monomatte import __version__
+from monomatte.avvio import base_port, free_port, no_browser, running_instance  # noqa: F401
 from monomatte.config import CFG, ROOT, get_models_dir, reload_config
 from monomatte.engines import (
     DEFAULT_PARAMS, ENGINES, FILE_SUFFIX, FILE_TAG, LIVE_TRACKER, RefineParams, build_trimap,
@@ -6821,44 +6827,6 @@ def build_ui() -> gr.Blocks:
     return demo
 
 
-def _listening_ports() -> set[int]:
-    """Porte TCP in ascolto. Elenco di sistema via psutil: istantaneo, mentre su Windows un connect
-    verso una porta chiusa di localhost impiega ~2 s prima del rifiuto."""
-    try:
-        import psutil
-        return {c.laddr.port for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN}
-    except Exception:  # noqa: BLE001
-        return set()
-
-
-def free_port(start: int) -> int:
-    busy = _listening_ports()
-    for p in range(start, start + 30):
-        if p in busy:
-            continue
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            try:
-                s.bind(("127.0.0.1", p))
-                return p
-            except OSError:
-                continue
-    raise RuntimeError("Nessuna porta libera tra %d e %d" % (start, start + 29))
-
-
-def running_instance(start: int) -> str | None:
-    """URL di un MONOMATTE già aperto (secondo avvio dall'icona), altrimenti None."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # niente proxy di sistema su localhost
-    for p in sorted(x for x in _listening_ports() if start <= x < start + 30):
-        try:
-            with opener.open(f"http://127.0.0.1:{p}/", timeout=3) as r:
-                body = r.read(400_000)
-            if b'property="og:title" content="MONOMATTE"' in body:   # Gradio 6: il <title> lo mette il JS
-                return f"http://127.0.0.1:{p}"
-        except Exception:  # noqa: BLE001 - porta occupata da altro
-            pass
-    return None
-
-
 def clean_work_dir():
     wd = Path(CFG["work_dir"])
     for p in (list(wd.glob("job_*")) + list(wd.glob("stab_*")) +
@@ -6870,25 +6838,10 @@ def clean_work_dir():
             pass
 
 
-def _focus_existing_window() -> bool:
-    """Porta in primo piano una finestra desktop MONOMATTE già aperta (Windows)."""
-    try:
-        import ctypes
-        u32 = ctypes.windll.user32
-        hwnd = u32.FindWindowW(None, "MONOMATTE")
-        if hwnd:
-            u32.ShowWindow(hwnd, 9)         # SW_RESTORE
-            u32.SetForegroundWindow(hwnd)
-            return True
-    except Exception:  # noqa: BLE001
-        pass
-    return False
-
-
-def _launch_desktop(url: str, initial_paths: list[str]):
-    """Apre la UI in finestra desktop nativa Windows (pywebview / WebView2) con drag & drop a percorsi reali."""
+def attach_window(win, url: str, initial_paths: list[str]):
+    """Collega la finestra desktop (pywebview / WebView2) alla pagina `url`: drag & drop a percorsi reali, finestre di
+    scelta file e i file passati all'avvio. Da chiamare prima di aprire la pagina."""
     global WINDOW
-    import webview
     from webview.dom import DOMEventHandler
 
     def _on_drag(_e):
@@ -6907,80 +6860,63 @@ def _launch_desktop(url: str, initial_paths: list[str]):
     def _bind_page():
         time.sleep(0.15)
         try:
+            if not str(win.get_current_url() or "").startswith(url):     # ancora la schermata di avvio
+                return
             doc = win.dom.document
             doc.events.dragenter += DOMEventHandler(_on_drag, True, False)
             doc.events.dragover += DOMEventHandler(_on_drag, True, False, debounce=150)
             doc.events.drop += DOMEventHandler(_on_drop, True, False)
             if initial_paths and not sent_initial[0]:
                 sent_initial[0] = True
+                for _ in range(100):             # la pagina si monta poco dopo il caricamento
+                    if win.evaluate_js("typeof window.__hmReceiveDrop === 'function'"):
+                        break
+                    time.sleep(0.2)
                 win.evaluate_js(f"window.__hmReceiveDrop && window.__hmReceiveDrop({json.dumps(initial_paths)})")
         except Exception as e:  # noqa: BLE001
             log(f"[app] errore binding drop desktop: {e}")
 
-    win = webview.create_window(
-        "MONOMATTE", url=url, width=1560, height=920, min_size=(1100, 720), background_color="#000000",
-    )
     WINDOW = win
     win.events.loaded += lambda: threading.Thread(target=_bind_page, daemon=True).start()
-    try:
-        webview.start(gui="edgechromium")
-    finally:
-        WINDOW = None
 
 
-def main():
-    base = int(os.environ.get("MONOMATTE_PORT") or os.environ.get("HUMANMATTE_PORT") or CFG["port"])
-    initial_paths = [str(Path(a)) for a in sys.argv[1:] if a.strip()]
-    no_browser = (os.environ.get("MONOMATTE_NO_BROWSER") or os.environ.get("HUMANMATTE_NO_BROWSER")) == "1"
-    force_browser = (os.environ.get("MONOMATTE_BROWSER") or os.environ.get("HUMANMATTE_BROWSER")) == "1"
-
-    url = running_instance(base)
-    if url:                       # non avviare un doppione: pulirebbe la cartella temp dell'altro
-        log(f"[app] MONOMATTE è già aperto su {url}: apro quello.")
-        if not no_browser:
-            if force_browser or not _focus_existing_window():
-                webbrowser.open(url)
-        return
-
+def start_server(base: int, inbrowser: bool, prevent_thread_lock: bool) -> tuple[gr.Blocks, str]:
+    """Prepara le cartelle, costruisce l'interfaccia e avvia il server locale. Con prevent_thread_lock=False resta qui
+    fino alla chiusura."""
     clean_work_dir()
     Path(CFG["output_dir"]).mkdir(parents=True, exist_ok=True)
     port = free_port(base)
-    log(f"[app] MONOMATTE {__version__} su http://127.0.0.1:{port}  (torch {torch.__version__}, "
+    url = f"http://127.0.0.1:{port}"
+    log(f"[app] MONOMATTE {__version__} su {url}  (torch {torch.__version__}, "
         f"GPU {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'nessuna'})")
     UPDATER.start(log=log)
     threading.Thread(target=cleanup_removed_models, kwargs={"log": log}, daemon=True,
                      name="pulizia-modelli").start()
     demo = build_ui()
     demo.queue(default_concurrency_limit=1)
-
-    use_desktop = False
-    if not no_browser and not force_browser:
-        try:
-            import webview  # noqa: F401
-            use_desktop = True
-        except ImportError:
-            log("[app] pywebview non installato: apro nel browser.")
-
-    if use_desktop:
-        demo.launch(server_name="127.0.0.1", server_port=port, inbrowser=False, prevent_thread_lock=True,
-                    theme=build_theme(), css=CSS, head=DARK_HEAD, js=VIEWER_ZOOM_JS,
-                    allowed_paths=[CFG["output_dir"], str(ROOT / "output")], show_error=True, footer_links=[])
-        try:
-            _launch_desktop(f"http://127.0.0.1:{port}/", initial_paths)
-        finally:
-            log("[app] finestra chiusa: arresto MONOMATTE.")
-            UPDATER.stop()
-            for s in list(SESSIONS.values()):
-                s.release()
-            try:
-                demo.close()
-            except Exception:  # noqa: BLE001
-                pass
-        return
-
-    demo.launch(server_name="127.0.0.1", server_port=port, inbrowser=not no_browser,
+    demo.launch(server_name="127.0.0.1", server_port=port, inbrowser=inbrowser,
+                prevent_thread_lock=prevent_thread_lock,
                 theme=build_theme(), css=CSS, head=DARK_HEAD, js=VIEWER_ZOOM_JS,
                 allowed_paths=[CFG["output_dir"], str(ROOT / "output")], show_error=True, footer_links=[])
+    return demo, url + "/"
+
+
+def stop_server(demo: gr.Blocks):
+    global WINDOW
+    WINDOW = None
+    UPDATER.stop()
+    for s in list(SESSIONS.values()):
+        s.release()
+    try:
+        demo.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def main():
+    """Nel browser o solo server. La finestra desktop, e il controllo che MONOMATTE non sia già aperto, sono in
+    monomatte/avvio.py."""
+    start_server(base_port(), inbrowser=not no_browser(), prevent_thread_lock=False)
 
 
 if __name__ == "__main__":

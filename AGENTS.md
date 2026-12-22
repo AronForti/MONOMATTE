@@ -58,6 +58,10 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
   per l'avvio (`MONOMATTE.exe` nel pacchetto) e l'installatore (stesso exe con lo zip come risorsa, asset della
   Release). `tools\build_release.py` li costruisce entrambi; la CI di rilascio gira su `windows-latest`. Dopo ogni
   modifica: `tests\test_launcher.py`.
+- `monomatte\avvio.py` apre la finestra prima di importare torch e gradio e mostra i passi: solo libreria standard
+  in testa al file, e niente import pesanti in `app.py` prima della chiamata ad `avvio.main()`. La copia statica
+  dell'interfaccia (`_OVERLAY_HTML`) va ritoccata se cambia il layout. Dopo ogni modifica:
+  `tests\test_avvio_finestra.py`.
 - ffmpeg/ffprobe: `monomatte/video_io.py` usa prima `.tools\ffmpeg\bin` (versione e SHA-256 fissati in
   `install.ps1`), poi la cartella in `.tools\ffmpeg-esterno.txt` (ffmpeg del PC controllato da `install.ps1`), poi
   il PATH.
@@ -76,6 +80,7 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 | `.venv\Scripts\python.exe tests\test_updater.py` | modifiche ad aggiornamenti, pacchetto, `apply_update.py` |
 | `.venv\Scripts\python.exe tests\test_update_e2e.py` | aggiornamento completo con l'app vera (Edge headless, porte 7894/9234) |
 | `.venv\Scripts\python.exe tests\test_launcher.py` | modifiche a `launcher\MONOMATTE.cs` o `tools\build_launcher.py` (porta 7897) |
+| `.venv\Scripts\python.exe tests\test_avvio_finestra.py` | modifiche a `monomatte\avvio.py` o all'avvio in `app.py`: finestra vera, passi, chiusura a metà, errore (porta 7893) |
 | `.venv\Scripts\python.exe tests\test_update_migrazione.py` | modifiche ad aggiornamento o avvio: una 0.1.0 col `.bat` deve passare all'exe (stesse porte di `test_update_e2e`: non insieme) |
 | `.venv\Scripts\python.exe tests\test_cleanup_modelli.py` | modifiche alla pulizia dei pesi dei motori tolti (`monomatte/models.py`) |
 | `.venv\Scripts\python.exe tests\check_github_update.py` | dopo ogni release: aggiornamento dal GitHub vero fino al riavvio (stesse porte di `test_update_e2e`: non insieme) |
