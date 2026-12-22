@@ -139,8 +139,7 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 
 - **Motore**: `ViTMatte (da SAM)` o `MatAnyone-E (attori)`.
 - **Avanzate**: *Risoluzione* di lavoro, *Anti-flicker bordi* (raggio in frame, default `2`), *Erode*, *Dilate*,
-  *Warmup* (MatAnyone-E).
-- **Trimap (ViTMatte)**: vedi [Trimap](#trimap-vitmatte).
+  *Banda adattiva* (solo ViTMatte, vedi [Trimap](#trimap-vitmatte)), *Warmup* (MatAnyone-E).
 
 ### 04 // Export
 
@@ -214,12 +213,17 @@ morbido, sfondo certo. La vista **Trimap** lo mostra sul frame corrente e si agg
 |---|---|---|
 | **Erode** (px) | *Avanzate* | raggio del nucleo certo: più alto = meno area da ricalcolare all'interno |
 | **Dilate** (px) | *Avanzate* | larghezza della banda incerta verso l'esterno (capelli/peli `8–12`, lenti/montature `2–4`) |
-| **Banda adattiva** (% oggetto, default `0`) | *Trimap* | aggiunge a Erode e Dilate una % del lato maggiore dell'oggetto: la banda segue la dimensione del soggetto |
-| **Banda minima** (px, default `2`) | *Trimap* | banda incerta minima garantita anche con Dilate `0` |
-| **Nucleo max** (% spessore, default `45`) | *Trimap* | il nucleo certo non supera questa % dello spessore dell'oggetto: protegge gli oggetti sottili (aste, montature) |
-| **Vincola al trimap** (default sì) | *Trimap* | forza alpha `1` nel nucleo e `0` fuori dalla banda; spento lascia al modello tutto il ritaglio |
+| **Banda adattiva** (% oggetto, default `0`) | *Avanzate* | aggiunge a Erode e Dilate una % del lato maggiore dell'oggetto: la banda segue la dimensione del soggetto |
 
-I parametri valgono per l'export singolo, il batch e la CLI (`--trimap-*`).
+I parametri valgono per l'export singolo e il batch.
+
+Tre protezioni sono sempre attive nell'app e si regolano solo dalla CLI:
+
+| Opzione CLI | Default | Effetto |
+|---|---|---|
+| `--trimap-min-band` | `2` px | banda incerta minima verso l'esterno, garantita anche con Dilate `0` |
+| `--trimap-core-max` | `45` % | la banda verso l'interno non supera questa % dello spessore dell'oggetto: agli oggetti sottili (aste, montature) resta un nucleo certo |
+| `--no-trimap-clamp` | vincolo attivo | toglie il vincolo che forza alpha `1` nel nucleo e `0` fuori dalla banda |
 
 ## Motori
 

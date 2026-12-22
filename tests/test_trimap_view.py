@@ -43,9 +43,10 @@ if demo is not None:
             choices = [c[1] if isinstance(c, (tuple, list)) else c for c in blk.choices]
     check("UI: toggle Trimap nella barra viste (gruppo REFINE: Trimap · Refine · Cutout)",
           choices[-3:] == ["trimap", "refine", "cutout"], str(choices))
-    check("UI: controlli trimap dedicati in 03 // REFINE",
-          all(x in labels for x in ("Banda adattiva (% oggetto)", "Banda minima (px)", "Nucleo max (% spessore)",
-                                    "Vincola al trimap")), "")
+    check("UI: del trimap resta solo la banda adattiva",
+          "Banda adattiva (% oggetto)" in labels and
+          not any(x in labels for x in ("Banda minima (px)", "Nucleo max (% spessore)", "Vincola al trimap",
+                                        "Trimap (ViTMatte)")), "")
     motori = [[c[1] if isinstance(c, (tuple, list)) else c for c in b.choices]
               for b in demo.blocks.values() if getattr(b, "label", None) == "Motore"]
     check("UI: nel menu Motore solo ViTMatte e MatAnyone-E", motori == [["vitmatte", "matanyone_e"]], str(motori))
@@ -76,7 +77,8 @@ cv2.imwrite(str(OUT / "trimap_default.png"), raw)
 cv2.imwrite(str(OUT / "trimap_overlay_default.png"), cv2.cvtColor(view, cv2.COLOR_RGB2BGR))
 band0 = int(unk.sum())
 
-img2, _ = app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True)
+img2, _ = app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0)
+check("Protezioni del trimap ai valori predefiniti", app.CUR_REFINE_PARAMS[0].sig()[1:] == DEFAULT_PARAMS.sig()[1:])
 view2 = unwrap(img2)
 tri2 = app._trimap_raw(s, "person", 0.5, 3, 3)
 band2 = int((tri2 == 128).sum())
@@ -96,9 +98,9 @@ app.ui_click("add", sid, gr.SelectData(None, {"index": [5, 5], "value": None, "s
 check("click ignorati in vista Trimap", int(s.editor.final_mask().sum()) == before, "")
 
 # Refine ViTMatte con parametri custom vs default: risultato diverso, cache separata
-app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 0.0, 2, 45, True)
+app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 0.0)
 a_def = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "vitmatte", "native", 10, 3, 3)[0])[..., 0]
-app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0, 2, 45, True)
+app.ui_trimap_params(sid, "person", 0.5, "vitmatte", "native", 10, 3, 3, 4.0)
 a_ad = unwrap(app.ui_view_mode("refine", "person", 0.5, sid, "vitmatte", "native", 10, 3, 3)[0])[..., 0]
 soft_def = int(((a_def > 5) & (a_def < 250)).sum())
 soft_ad = int(((a_ad > 5) & (a_ad < 250)).sum())

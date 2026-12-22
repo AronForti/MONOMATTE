@@ -78,6 +78,7 @@ const cdp = await connectCdp(wsUrl);
 try {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1600,
     height: 960,
@@ -203,6 +204,36 @@ try {
   check("Ordine verticale in Avanzate: Risoluzione < Anti-flicker < Erode",
     expanded.resTop > 0 && expanded.stabTop > expanded.resTop && expanded.erodeTop > expanded.stabTop,
     `res=${expanded.resTop} stab=${expanded.stabTop} erode=${expanded.erodeTop}`);
+  // Banda adattiva: solo con ViTMatte; Erode e Dilate restano con ogni motore
+  const bandState = () => evalJs(cdp, `(() => {
+    const refine = document.getElementById("hm-sec-refine");
+    const h = (el) => (el ? Math.round(el.getBoundingClientRect().height) : 0);
+    const label = (t) => [...refine.querySelectorAll("span, label")].find((e) => (e.textContent || "").trim() === t);
+    return { band: h(document.getElementById("hm-tri-adapt")), erode: h(label("Erode")), dilate: h(label("Dilate")),
+             trimapPanel: [...refine.querySelectorAll("button")].some((b) => b.textContent.trim().startsWith("Trimap")) };
+  })()`);
+  const pickEngine = async (prefix) => {
+    await evalJs(cdp, `(() => { const i = document.querySelector("#hm-sec-refine input[role='listbox'], #hm-sec-refine input[aria-label='Motore']");
+      const s = document.getElementById("hm-sec-refine");
+      // senza clip il riquadro è bloccato: lo sblocca solo per questa prova
+      s.classList.remove("hm-locked"); s.inert = false; [...s.querySelectorAll("[inert]")].forEach((e) => { e.inert = false; });
+      i.blur(); i.focus(); i.click(); return document.activeElement === i; })()`);
+    await sleep(400);
+    const ok = await evalJs(cdp, `(() => { const o = [...document.querySelectorAll("[role='option']")]
+        .find((e) => e.textContent.replace("✓", "").trim().startsWith(${JSON.stringify(prefix)}));
+      if (!o) return false;
+      o.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); return true; })()`);
+    await sleep(2000);
+    return ok;
+  };
+  const b0 = await bandState();
+  check("ViTMatte: banda adattiva in Avanzate, nessun riquadro Trimap", b0.band > 0 && b0.erode > 0 && !b0.trimapPanel, JSON.stringify(b0));
+  const picked = await pickEngine("MatAnyone");
+  const b1 = await bandState();
+  check("MatAnyone-E: banda adattiva nascosta, Erode e Dilate visibili", picked && b1.band === 0 && b1.erode > 0 && b1.dilate > 0, JSON.stringify(b1));
+  const back = await pickEngine("ViTMatte");
+  const b2 = await bandState();
+  check("Ritorno a ViTMatte: banda adattiva di nuovo visibile", back && b2.band > 0, JSON.stringify(b2));
   check("Nessun errore JS console/exception", cdp.errors.length === 0, JSON.stringify(cdp.errors));
 
   // Scrolla leggermente la sidebar se necessario in modo che Avanzate sia interamente in frame

@@ -2038,12 +2038,10 @@ def ui_refine_param_changed(sid, prompt, thr, engine, work, warmup, erode, dilat
 
 
 def ui_trimap_params(sid, prompt, thr, engine, work, warmup, erode, dilate,
-                     adaptive, min_band, core_max, clamp, progress=gr.Progress()):
-    """Aggiorna i parametri dedicati del trimap (ViTMatte) e ridisegna la vista se serve."""
-    CUR_REFINE_PARAMS[0] = RefineParams(
-        adaptive_pct=float(adaptive or 0.0), min_band=int(min_band or 2), core_max_pct=int(core_max or 45),
-        clamp=bool(clamp),
-    )
+                     adaptive, progress=gr.Progress()):
+    """Aggiorna la banda adattiva del trimap (ViTMatte) e ridisegna la vista se serve.
+    Banda minima, nucleo massimo e vincolo restano ai default di RefineParams (regolabili solo dalla CLI)."""
+    CUR_REFINE_PARAMS[0] = RefineParams(adaptive_pct=float(adaptive or 0.0))
     return ui_refine_param_changed(sid, prompt, thr, engine, work, warmup, erode, dilate, progress=progress)
 
 
@@ -2055,7 +2053,7 @@ def _view_choices(engine) -> list[tuple[str, str]]:
 
 
 def ui_trimap_visibility(engine, sid=None):
-    """Mostra/nasconde l'accordion Trimap e il pulsante vista «Trimap» in base al motore.
+    """Mostra/nasconde la banda adattiva e il pulsante vista «Trimap» in base al motore.
     Se la vista Trimap era attiva e il nuovo motore non la usa, torna alla vista Mask."""
     has_tri = engine in _TRIMAP_ENGINES
     s = SESSIONS.get(sid) if sid else None
@@ -6406,23 +6404,15 @@ def build_ui() -> gr.Blocks:
                         with gr.Row():
                             erode = gr.Slider(0, 40, value=3, step=1, label="Erode")
                             dilate = gr.Slider(0, 40, value=3, step=1, label="Dilate")
+                        with gr.Column(elem_id="hm-trimap-box") as trimap_box:
+                            tri_adapt = gr.Slider(0, 10, value=0, step=0.5, label="Banda adattiva (% oggetto)",
+                                                  elem_id="hm-tri-adapt")
+                            gr.Markdown(
+                                "Allarga la zona che ViTMatte ricalcola attorno al bordo, in proporzione all'oggetto. "
+                                "Si somma a Erode (interno) e Dilate (esterno): controllala nella vista **Trimap**.",
+                                elem_classes="hm-note",
+                            )
                         warmup = gr.Slider(0, 30, value=10, step=1, label="Warmup frame rif. (MatAnyone)")
-                    with gr.Accordion("Trimap (ViTMatte)", open=False,
-                                      elem_id="hm-trimap-acc") as trimap_acc:
-                        gr.Markdown(
-                            "**Erode** = nucleo certo (bianco), **Dilate** = banda incerta (grigio), in px a piena "
-                            "risoluzione (in *Avanzate*). Controllo visivo: vista **Trimap** sopra il viewer.",
-                            elem_classes="hm-note",
-                        )
-                        tri_adapt = gr.Slider(0, 10, value=0, step=0.5, label="Banda adattiva (% oggetto)",
-                                              elem_id="hm-tri-adapt")
-                        with gr.Row():
-                            tri_min_band = gr.Slider(1, 20, value=2, step=1, label="Banda minima (px)",
-                                                     elem_id="hm-tri-minband")
-                            tri_core_max = gr.Slider(10, 90, value=45, step=5, label="Nucleo max (% spessore)",
-                                                     elem_id="hm-tri-core")
-                        with gr.Row():
-                            tri_clamp = gr.Checkbox(value=True, label="Vincola al trimap", elem_id="hm-tri-clamp")
 
                 # --- 04 // EXPORT ---
                 with gr.Column(elem_classes="hm-card", elem_id="hm-sec-export"):
@@ -6719,22 +6709,14 @@ def build_ui() -> gr.Blocks:
             show_progress="full", show_progress_on=progress_targets,
         )
         refine_param_in = [sid, prompt, thr, engine, work, warmup, erode, dilate]
-        trimap_in = [sid, prompt, thr, engine, work, warmup, erode, dilate,
-                     tri_adapt, tri_min_band, tri_core_max, tri_clamp]
-        for _tc in (tri_adapt, tri_min_band, tri_core_max):
-            _tc.release(
-                ui_trimap_params, trimap_in, [frame_img, overlay_html],
-                show_progress="full", show_progress_on=progress_targets,
-            )
-        for _tc in (tri_clamp,):
-            _tc.input(
-                ui_trimap_params, trimap_in, [frame_img, overlay_html],
-                show_progress="full", show_progress_on=progress_targets,
-            )
-        # visibilità Trimap (accordion + pulsante vista) PRIMA del ridisegno, così una vista Trimap
+        tri_adapt.release(
+            ui_trimap_params, refine_param_in + [tri_adapt], [frame_img, overlay_html],
+            show_progress="full", show_progress_on=progress_targets,
+        )
+        # visibilità Trimap (banda adattiva + pulsante vista) PRIMA del ridisegno, così una vista Trimap
         # non più valida torna a Mask prima che ui_refine_param_changed renda il frame
         engine.change(
-            ui_trimap_visibility, [engine, sid], [trimap_acc, view_mode], show_progress="hidden",
+            ui_trimap_visibility, [engine, sid], [trimap_box, view_mode], show_progress="hidden",
         ).then(
             ui_engine, engine, [work, engine_note],
             show_progress="hidden",

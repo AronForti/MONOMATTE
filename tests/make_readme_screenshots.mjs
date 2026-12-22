@@ -137,6 +137,23 @@ async function clickView(label) {
                 240000, `vista ${label}`);
 }
 
+async function toggleAdvanced() {
+  const ok = await js(`const b = Array.from(document.querySelectorAll('#hm-sec-refine button'))
+                         .find(x => x.textContent.trim().startsWith('Avanzate'));
+                       if (b) b.click(); return !!b;`);
+  if (!ok) throw new Error("riquadro Avanzate non trovato");
+  await sleep(600);
+}
+
+async function setAdaptive(value) {
+  const before = await js("return imgSrc();");
+  await js(`const r = q('#hm-tri-adapt input[type="range"]');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${value}');
+            r.dispatchEvent(new Event('input', { bubbles: true }));
+            r.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); return true;`);
+  await waitFor(`return !busy() && imgSrc() !== ${JSON.stringify(before)};`, 60000, `banda adattiva ${value}`);
+}
+
 async function step(name, fn) {
   try {
     const detail = await fn();
@@ -183,17 +200,16 @@ async function main() {
     return `${n} oggetto/i`;
   });
 
-  await step("vista Trimap con i suoi parametri -> trimap.png", async () => {
+  await step("vista Trimap con la banda adattiva in Avanzate -> trimap.png", async () => {
     await clickView("Trimap");
-    await js(`const b = Array.from(document.querySelectorAll('#hm-trimap-acc button'))
-               .find(x => x.textContent.trim().startsWith('Trimap'));
-             if (b) b.click(); return !!b;`);
-    await sleep(600);
-    await js("const a = q('#hm-trimap-acc'); if (a) a.scrollIntoView({ block: 'nearest' }); return true;");
+    await toggleAdvanced();
+    await waitFor("return !!q('#hm-tri-adapt input[type=\"range\"]');", 10000, "apertura Avanzate");
+    await setAdaptive(1);                       // la vista si ridisegna: il cursore è collegato davvero
+    await js("q('#hm-tri-adapt').scrollIntoView({ block: 'nearest' }); return true;");
     await shot("trimap.png");
-    await js(`const b = Array.from(document.querySelectorAll('#hm-trimap-acc button'))
-               .find(x => x.textContent.trim().startsWith('Trimap'));
-             if (b) b.click(); const s = q('#hm-sidebar'); if (s) s.scrollTop = 0; return true;`);
+    await setAdaptive(0);
+    await toggleAdvanced();
+    await js("const s = q('#hm-sidebar'); if (s) s.scrollTop = 0; return true;");
     await clickView("Mask");
   });
 

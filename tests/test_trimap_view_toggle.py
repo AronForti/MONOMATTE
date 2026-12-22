@@ -15,10 +15,10 @@ def check(name, ok):
 
 
 for eng, _ in [(v, l) for l, v in app.ENGINE_CHOICES]:
-    acc, vm = app.ui_trimap_visibility(eng, None)
+    box, vm = app.ui_trimap_visibility(eng, None)
     vals = [v for _, v in vm["choices"]]
     want = eng in app._TRIMAP_ENGINES
-    check(f"{eng}: accordion visibile={want}", acc["visible"] == want)
+    check(f"{eng}: banda adattiva visibile={want}", box["visible"] == want)
     check(f"{eng}: pulsante Trimap presente={want}", ("trimap" in vals) == want)
     check(f"{eng}: nessun reset vista senza sessione", "value" not in vm)
 
