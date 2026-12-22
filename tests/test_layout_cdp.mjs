@@ -59,7 +59,11 @@ const MEASURE = `(() => {
     vw: window.innerWidth, vh: window.innerHeight,
     docH: document.documentElement.scrollHeight, docW: document.documentElement.scrollWidth,
     ws: r('hm-workspace'), side: r('hm-sidebar'), main: r('hm-main'), stage: r('hm-viewer-stage'),
-    frame: r('hm-frame'), transport: r('hm-transport-bar'), slider: r('hm-frame-slider'), log: r('hm-sec-log'),
+    frame: r('hm-frame'), timeline: r('hm-timeline-box'), transport: r('hm-transport-bar'), slider: r('hm-frame-slider'), log: r('hm-sec-log'),
+    kfIcons: ['prev-kf', 'next-kf'].map(a => {
+      const b = document.querySelector('#hm-transport-bar .hm-tbtn[data-act="' + a + '"]');
+      return { act: a, hasSvg: !!(b && b.querySelector('svg')), text: b ? (b.textContent || '').trim() : '' };
+    }),
     exportCard: r('hm-sec-export'),
     img: ib ? { t: Math.round(ib.top), b: Math.round(ib.bottom), h: Math.round(ib.height) } : null,
     logRows,
@@ -119,8 +123,15 @@ async function main() {
       console.log(`    ${tag}: ${JSON.stringify(m)}`);
       check(`${tag} nessuno scroll verticale di pagina`, m.docH <= m.vh + 1, `docH=${m.docH} vh=${m.vh}`);
       check(`${tag} slider frame interamente visibile`, m.slider && m.slider.b <= m.vh && m.slider.t >= 0, JSON.stringify(m.slider));
-      check(`${tag} transport visibile sopra lo slider`, m.transport && m.transport.b <= m.slider.t && m.transport.t > m.frame.t, JSON.stringify(m.transport));
-      check(`${tag} viewer non sovrapposto al transport`, m.frame && m.frame.b <= m.transport.t, `frame.b=${m.frame?.b} transport.t=${m.transport?.t}`);
+      check(`${tag} transport centrato nella riga alta del riquadro timeline`,
+        m.timeline && m.transport && m.slider &&
+        m.transport.t >= m.timeline.t && m.transport.b <= m.slider.b &&
+        m.transport.l >= m.timeline.l && m.transport.r <= m.timeline.r,
+        `timeline=${JSON.stringify(m.timeline)} slider=${JSON.stringify(m.slider)} transport=${JSON.stringify(m.transport)}`);
+      check(`${tag} tasti keyframe con icona chiave (senza testo KF)`,
+        Array.isArray(m.kfIcons) && m.kfIcons.length === 2 && m.kfIcons.every(k => k.hasSvg && !/KF/i.test(k.text)),
+        JSON.stringify(m.kfIcons));
+      check(`${tag} viewer non sovrapposto alla timeline`, m.frame && m.timeline && m.frame.b <= m.timeline.t, `frame.b=${m.frame?.b} timeline.t=${m.timeline?.t}`);
       check(`${tag} immagine contenuta nel viewer`, !m.img || (m.img.b <= m.frame.b + 1 && m.img.t >= m.frame.t - 1), JSON.stringify(m.img));
       check(`${tag} sidebar alta quanto il workspace`, m.side && Math.abs(m.side.b - m.ws.b) <= 2 && Math.abs(m.side.t - m.ws.t) <= 2,
             `side=${JSON.stringify(m.side)} ws=${JSON.stringify(m.ws)}`);

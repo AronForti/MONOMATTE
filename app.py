@@ -5812,27 +5812,64 @@ html, body {
     color: #acb6c8;
     cursor: default;
 }
-#hm-frame-slider {
+#hm-timeline-box {
+    position: relative !important;
     background: var(--mg-surface) !important;
     border: 1px solid var(--mg-line) !important;
     border-radius: 2px !important;
-    padding: 5px 8px !important;
+    padding: 6px 8px 6px !important;
+    gap: 0 !important;
 }
-#hm-transport-host {
-    padding: 0 !important;
-    margin: 0 !important;
+#hm-timeline-box > *,
+#hm-timeline-box .block,
+#hm-frame-slider,
+#hm-frame-slider > .wrap,
+#hm-transport-host,
+#hm-transport-host .html-container,
+#hm-transport-host .prose {
     background: transparent !important;
     border: none !important;
+    box-shadow: none !important;
+}
+#hm-frame-slider {
+    padding: 0 !important;
+    margin: 0 !important;
+}
+#hm-frame-slider .head {
+    align-items: center !important;
+    min-height: 24px !important;
+}
+#hm-transport-host {
+    position: absolute !important;
+    top: 6px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: max-content !important;
+    max-width: max-content !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
     min-height: 0 !important;
+    z-index: 4 !important;
+    pointer-events: none !important;
+}
+#hm-transport-host .html-container,
+#hm-transport-host .prose {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+    pointer-events: none !important;
 }
 #hm-transport-bar {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--mg-surface);
-    border: 1px solid var(--mg-line);
-    border-radius: 2px;
-    padding: 3px 6px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    pointer-events: auto;
 }
 #hm-transport-bar.hm-locked {
     opacity: 0.36;
@@ -5879,6 +5916,14 @@ html, body {
 }
 .hm-tbtn-play {
     min-width: 40px;
+}
+.hm-tbtn-kf {
+    gap: 3px;
+    padding: 0 6px;
+}
+.hm-tbtn-icon {
+    display: block;
+    flex: 0 0 auto;
 }
 #hm-kf-markers {
     position: absolute;
@@ -6469,22 +6514,27 @@ def build_ui() -> gr.Blocks:
                     redo_btn = gr.Button("redo", elem_id="hm-redo-btn")
                     jump_box = gr.Textbox(value="", show_label=False, container=False, elem_id="hm-jump-box")
                     jump_btn = gr.Button("jump", elem_id="hm-jump-btn")
-                transport_html = gr.HTML(
-                    "<div id='hm-transport-bar' class='hm-locked' inert aria-disabled='true'>"
-                    "  <div class='hm-transport-group'>"
-                    "    <button type='button' class='hm-tbtn' data-act='start' title='Inizio (Home)' aria-label='Inizio'>|&#9664;</button>"
-                    "    <button type='button' class='hm-tbtn' data-act='prev-kf' title='Keyframe precedente' aria-label='Keyframe precedente'>&#9664;KF</button>"
-                    "    <button type='button' class='hm-tbtn' data-act='prev' title='Frame precedente (&#8592;)' aria-label='Frame precedente'>&#8249;</button>"
-                    "    <button type='button' class='hm-tbtn hm-tbtn-play' data-act='play' title='Play / Pausa (Spazio)' aria-label='Play / Pausa'>&#9654;</button>"
-                    "    <button type='button' class='hm-tbtn' data-act='next' title='Frame successivo (&#8594;)' aria-label='Frame successivo'>&#8250;</button>"
-                    "    <button type='button' class='hm-tbtn' data-act='next-kf' title='Keyframe successivo' aria-label='Keyframe successivo'>KF&#9654;</button>"
-                    "    <button type='button' class='hm-tbtn' data-act='end' title='Fine (End)' aria-label='Fine'>&#9654;|</button>"
-                    "  </div>"
-                    "</div>",
-                    elem_id="hm-transport-host", padding=False,
-                )
-                frame_slider = gr.Slider(0, 1, value=0, step=1, label="Frame",
-                                         interactive=False, elem_id="hm-frame-slider")
+                with gr.Column(elem_id="hm-timeline-box"):
+                    frame_slider = gr.Slider(0, 1, value=0, step=1, label="Frame",
+                                             interactive=False, elem_id="hm-frame-slider")
+                    transport_html = gr.HTML(
+                        "<div id='hm-transport-bar' class='hm-locked' inert aria-disabled='true'>"
+                        "  <div class='hm-transport-group'>"
+                        "    <button type='button' class='hm-tbtn' data-act='start' title='Inizio (Home)' aria-label='Inizio'>|&#9664;</button>"
+                        "    <button type='button' class='hm-tbtn hm-tbtn-kf' data-act='prev-kf' title='Keyframe precedente' aria-label='Keyframe precedente'>"
+                        "&#9664;<svg class='hm-tbtn-icon' viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='5.2' cy='8' r='2.7'/><path d='M7.9 8h6.4M11.6 8v2.3M13.8 8v1.7'/></svg>"
+                        "</button>"
+                        "    <button type='button' class='hm-tbtn' data-act='prev' title='Frame precedente (&#8592;)' aria-label='Frame precedente'>&#8249;</button>"
+                        "    <button type='button' class='hm-tbtn hm-tbtn-play' data-act='play' title='Play / Pausa (Spazio)' aria-label='Play / Pausa'>&#9654;</button>"
+                        "    <button type='button' class='hm-tbtn' data-act='next' title='Frame successivo (&#8594;)' aria-label='Frame successivo'>&#8250;</button>"
+                        "    <button type='button' class='hm-tbtn hm-tbtn-kf' data-act='next-kf' title='Keyframe successivo' aria-label='Keyframe successivo'>"
+                        "<svg class='hm-tbtn-icon' viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='5.2' cy='8' r='2.7'/><path d='M7.9 8h6.4M11.6 8v2.3M13.8 8v1.7'/></svg>&#9654;"
+                        "</button>"
+                        "    <button type='button' class='hm-tbtn' data-act='end' title='Fine (End)' aria-label='Fine'>&#9654;|</button>"
+                        "  </div>"
+                        "</div>",
+                        elem_id="hm-transport-host", padding=False,
+                    )
 
         # --- FINESTRA MODALE IMPOSTAZIONI MODELLI ---
         with gr.Column(visible=False, elem_id="hm-settings-modal") as settings_modal:

@@ -15,6 +15,7 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 - Anteprima più nitida anche scorrendo la timeline. Per le clip UHD si passa da 720p a 1080p senza ulteriore compressione con perdita. I file temporanei del video occupano 2,25 volte lo spazio precedente.
 - I dati del video in **01 // Import** e la lista del Batch in **04 // Export** hanno gli stessi margini degli altri riquadri.
 - **03 // Refine** più semplice: **Banda adattiva** è in **Avanzate**, accanto a Erode e Dilate, e il riquadro *Trimap* non c'è più. *Banda minima*, *Nucleo max* e *Vincola al trimap*, quasi sempre senza effetto visibile, restano fissi ai valori predefiniti.
+- I tasti di navigazione della timeline stanno nella riga alta del riquadro **Frame**, centrati sopra lo slider tra l'etichetta e il numero del frame, e i tasti per il keyframe precedente/successivo usano un'icona a forma di chiave al posto di «KF».
 - La finestra, la barra delle applicazioni e la scheda del browser mostrano l'icona di MONOMATTE, la stessa del collegamento sul Desktop, al posto di quella di Python.
 
 ## [0.2.0] - 2026-12-21

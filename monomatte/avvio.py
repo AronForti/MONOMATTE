@@ -202,9 +202,9 @@ _OVERLAY_HTML = """
       <div class="f p" style="top:200px;height:24px">AVVIA BATCH</div></div>
     <div class="b main tabs" style="top:44px;height:52px"><span>ORIGINAL</span><span>MASK</span><span>ALPHA</span>
       <span>OVERLAY</span><span>TRIMAP</span><span>REFINE</span><span>CUTOUT</span></div>
-    <div class="b main stage" style="top:102px;bottom:119px"></div>
-    <div class="b main keys" style="bottom:73px;height:34px"><span>◀</span><span>▶</span><span>▶▶</span></div>
-    <div class="b main" style="bottom:0;height:61px"><b>FRAME</b></div>
+    <div class="b main stage" style="top:102px;bottom:68px"></div>
+    <div class="b main" style="bottom:0;height:61px"><b>FRAME</b>
+      <div class="keys" style="position:absolute;left:50%;top:6px;transform:translateX(-50%);height:24px;gap:14px"><span>|◀</span><span>◀</span><span>▶</span><span>▶|</span></div></div>
   </div>
   <div class="card" role="status" aria-live="polite">
     <div class="head"><span class="dot"></span><span class="name">AVVIO IN CORSO</span></div>
