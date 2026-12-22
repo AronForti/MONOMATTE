@@ -81,7 +81,7 @@ nel menu Start si creano da soli.
    con `0.35`).
 3. **Roto SAM.** **Esporta Roto SAM** propaga la maschera su tutto il video e salva `<nome>_sam.mov` accanto
    all'originale (**Traccia Roto SAM** fa lo stesso tracking senza scrivere file, per controllarlo prima). Se la roto
-   ti basta, hai finito.
+   ti basta, hai finito. Con il motore **MatAnyone-E** puoi saltare questo passo: gli basta la maschera su un frame.
 4. **Rifinitura (facoltativa).** Scegli il motore in *03 // Refine* e premi **Esporta Alpha rifinito**: nasce
    `<nome>_mask.mov`. Le viste sopra il viewer aiutano a controllare: **Trimap** (zone certe e banda da calcolare),
    **Refine** (alpha in bianco e nero), **Cutout** (soggetto su scacchiera).

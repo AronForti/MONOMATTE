@@ -6,7 +6,8 @@ del sorgente. Gira tutto in locale sulla GPU, con modelli gratuiti scaricati sul
 - **Step 1 · Roto SAM**: in *02 // Mask* **SAM 3** rileva il soggetto da un prompt di testo; correggi con i click,
   i keyframe sono automatici; *Esporta Roto SAM* propaga la maschera su tutto il video → `<nome>_sam.mov`.
 - **Step 2 · Alpha rifinito** *(facoltativo)*: in *03 // Refine* un motore di matting raffina i bordi
-  (**ViTMatte** direttamente da `<nome>_sam.mov`, oppure **MatAnyone-E**), con filtro **anti-flicker** guidato dal
+  (**ViTMatte** direttamente da `<nome>_sam.mov`, oppure **MatAnyone-E**, a cui basta la maschera di un frame: con
+  questo motore puoi saltare *Esporta Roto SAM*), con filtro **anti-flicker** guidato dal
   flusso ottico → `<nome>_mask.mov`.
 
 Installazione, primo avvio e aggiornamenti per chi usa l'app: vedi il [README](../README.md).
@@ -135,7 +136,7 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 - **Mask Filters**, applicati in quest'ordine: **Despot** (chiude buchi e fessure strette), **Erode** e **Dilate**
   (px), **Smooth bordo** (px).
 - **Traccia Roto SAM** propaga la maschera su tutto il video in cache, senza scrivere file accanto al sorgente, e
-  sblocca *Esporta Alpha rifinito*. Il successivo *Esporta Roto SAM* riusa il tracking se nulla è cambiato.
+  sblocca *Esporta Alpha rifinito* (con MatAnyone-E non serve). Il successivo *Esporta Roto SAM* riusa il tracking se nulla è cambiato.
 
 ### 03 // Refine
 
@@ -148,7 +149,10 @@ compaiono **File**, **Codec**, **Container**, **Frames**, **FPS** e **Durata**.
 - **Esporta Roto SAM** → `<nome>_sam.mov` accanto al video originale; sblocca il secondo pulsante (attivo da subito
   se `<nome>_sam.mov` esiste già). Se la roto ti basta, hai finito.
 - **Esporta Alpha rifinito** → `<nome>_mask.mov` accanto al video, con il motore di *03 // Refine* (ViTMatte raffina
-  direttamente `<nome>_sam.mov` senza rifare SAM 3: fino a ~43 fps e 0,26 GB di VRAM sulle lenti).
+  direttamente `<nome>_sam.mov` senza rifare SAM 3: fino a ~43 fps e 0,26 GB di VRAM sulle lenti). Con
+  **MatAnyone-E** la Roto SAM non serve: il pulsante è attivo appena c'è una maschera e il motore propaga da quella
+  del frame aperto nel viewer. Scegli un frame in cui si vede tutto il soggetto: gli altri keyframe non vengono usati e
+  chi entra in campo dopo non viene scontornato.
 - **Stop** interrompe export singolo o batch; **Apri** apre la cartella del video attivo o dell'ultimo output.
 - **Batch** (`+ File`, `+ Cartella`, `✕`, lista e **Avvia batch (N)**): processa in sequenza tutte le clip con le
   impostazioni correnti di *02 // Mask* (prompt, soglia, filtri) e *03 // Refine*. Con ViTMatte esegue la

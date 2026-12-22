@@ -6,6 +6,9 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Con **MatAnyone-E** non serve più tracciare la Roto SAM: **Esporta Alpha rifinito** si sblocca appena c'è la maschera su un frame. Con ViTMatte la Roto SAM resta necessaria.
+
 ## [0.3.0] - 2026-12-22
 
 ### Novità

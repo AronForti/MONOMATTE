@@ -1164,16 +1164,24 @@ def _sam_btn_update(s: Session | None):
     return gr.update(value=f"Esporta Roto SAM ({n})" if n > 1 else "Esporta Roto SAM")
 
 
-def _step2_updates(s: Session | None, auto_open: bool = False):
-    """Stato visivo dell'export rifinito in 04 // EXPORT (badge e pulsante): sbloccato appena esiste _sam.mov."""
-    _ = auto_open
+def _has_mask(item: QueueItem) -> bool:
+    """True se c'è una maschera da cui MatAnyone-E può partire: frame corrente o un keyframe salvato."""
+    return any(ed.final_mask().any() for ed in (item.editor, *item.keyframes.values()) if ed is not None)
+
+
+def _step2_updates(s: Session | None, engine: str = "vitmatte"):
+    """Stato visivo dell'export rifinito in 04 // EXPORT (badge e pulsante): con ViTMatte si sblocca appena esiste
+    _sam.mov; MatAnyone-E propaga da un solo frame, quindi gli basta la maschera."""
     if not s or not s.queue:
         return (
             "🔒 **ALPHA RIFINITO BLOCCATO** — Importa un video ed esegui **Esporta Roto SAM**",
             gr.update(value="Esporta Alpha rifinito", interactive=False),
         )
+    mask_only = engine != "sam3" and not getattr(ENGINES[engine], "needs_sam_video", False)
     ready = [it for it in s.queue if it.sam_path and Path(it.sam_path).is_file()]
     btn_txt = f"Esporta Alpha rifinito ({len(s.queue)})" if len(s.queue) > 1 else "Esporta Alpha rifinito"
+    if mask_only and any(_has_mask(it) for it in s.queue):
+        return "🟢 **MASCHERA PRONTA**", gr.update(value=btn_txt, interactive=True)
     if not ready:
         return (
             "🔒 **ALPHA RIFINITO BLOCCATO** — Genera prima **Roto SAM (`_sam.mov`)**",
@@ -1184,6 +1192,11 @@ def _step2_updates(s: Session | None, auto_open: bool = False):
     else:
         badge = f"🟢 **ROTO SAM PRONTA** — **{len(ready)}/{len(s.queue)}** clip pronte per la rifinitura"
     return badge, gr.update(value=btn_txt, interactive=True)
+
+
+def ui_refine_btn(engine, sid):
+    """Riallinea *Esporta Alpha rifinito* al motore scelto e alla maschera corrente."""
+    return _step2_updates(SESSIONS.get(sid) if sid else None, engine)[1]
 
 
 def _info_text(s: Session | None) -> str:
@@ -1356,7 +1369,7 @@ def _queue_summary_md(s: Session | None, note: str = "", warn: str = "") -> str:
         if it.sam_path and Path(it.sam_path).is_file():
             return (f"Pronto: **{it.name}** (rif. frame {it.ref_frame}). Roto SAM già presente (`{Path(it.sam_path).name}`): "
                     f"puoi rigenerarla o lanciare subito *Esporta Alpha rifinito* in **04 // EXPORT**.")
-        return f"Pronto: **{it.name}** (rif. frame {it.ref_frame}). Premi *Esporta Roto SAM* in **04 // EXPORT**."
+        return f"Pronto: **{it.name}** (rif. frame {it.ref_frame}). Esporta da **04 // EXPORT**."
 
     counts = {k: sum(1 for it in s.queue if it.status == k)
               for k in ("completata", "saltata", "errore", "in_corso", "interrotta")}
@@ -2101,7 +2114,7 @@ def _vram_warning(info, engine, work) -> str:
 @_tracks_job
 def ui_run(engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, sid,
            stabilize=2, export_unfiltered=False, skip_existing=False, prompt="person", thr=0.5, gap_px=0,
-           require_sam=False, mask_erode_px=None, mask_dilate_px=None, mask_smooth_px=None,
+           mask_erode_px=None, mask_dilate_px=None, mask_smooth_px=None,
            track_only=False, progress=gr.Progress()):
     """track_only=True (solo Roto SAM): traccia la maschera su tutto il video in cache (work_dir/tracks)
     senza scrivere nulla accanto al sorgente; sblocca Alpha rifinito. L'export successivo copia il tracking
@@ -2129,7 +2142,7 @@ def ui_run(engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, 
     track_dir = Path(CFG["work_dir"]) / "tracks"
 
     def _emit(show_result_view: bool = False):
-        _, btn = _step2_updates(s)
+        _, btn = _step2_updates(s, engine)
         if show_result_view and s.proxy is not None and s.active is not None:
             if is_step1 and s.active.sam_path:
                 s.view_mode = "mask"
@@ -2201,9 +2214,10 @@ def ui_run(engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, 
             yield _emit(show_result_view=(item.id == s.active_id and item.status == "completata"))
             continue
 
-        # Guardrail sequenziale Step 2: verifica che esista la Roto SAM dello Step 1 (o accanto al video)
+        # Step 2: cerca la Roto SAM dello Step 1 (o accanto al video). È obbligatoria solo per ViTMatte; per gli
+        # altri motori fa da ripiego per il frame di riferimento quando la clip non ha ancora una maschera.
         sam_vid: Path | None = None
-        if require_sam or getattr(eng, "needs_sam_video", False):
+        if not is_step1:
             if item.sam_path and Path(item.sam_path).is_file():
                 sam_vid = Path(item.sam_path)
             else:
@@ -2211,7 +2225,7 @@ def ui_run(engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, 
                 if found is not None:
                     item.sam_path = str(found)
                     sam_vid = found
-            if sam_vid is None:
+            if sam_vid is None and getattr(eng, "needs_sam_video", False):
                 msg = "Esporta prima la Roto SAM (_sam.mov) su questa clip."
                 item.status = "errore"
                 item.detail = msg
@@ -2432,7 +2446,7 @@ def ui_run_sam(sid, prompt="person", thr=0.5, gap_px=0,
     yield from ui_run(
         "sam3", "native", 0, 0, 0, keep_png, custom_mask, out_dir, sid,
         stabilize=stabilize, export_unfiltered=False, skip_existing=False,
-        prompt=prompt, thr=thr, gap_px=gap_px, require_sam=False,
+        prompt=prompt, thr=thr, gap_px=gap_px,
         mask_erode_px=mask_erode_px, mask_dilate_px=mask_dilate_px, mask_smooth_px=mask_smooth_px,
         progress=progress,
     )
@@ -2446,7 +2460,7 @@ def ui_track_sam(sid, prompt="person", thr=0.5, gap_px=0,
     yield from ui_run(
         "sam3", "native", 0, 0, 0, False, None, "", sid,
         stabilize=0, export_unfiltered=False, skip_existing=False,
-        prompt=prompt, thr=thr, gap_px=gap_px, require_sam=False,
+        prompt=prompt, thr=thr, gap_px=gap_px,
         mask_erode_px=mask_erode_px, mask_dilate_px=mask_dilate_px, mask_smooth_px=mask_smooth_px,
         track_only=True, progress=progress,
     )
@@ -2457,11 +2471,12 @@ def ui_run_refine(engine, work, warmup, erode, dilate, sid,
                   mask_erode_px=None, mask_dilate_px=None, mask_smooth_px=None,
                   keep_png=False, custom_mask=None, out_dir="",
                   progress=gr.Progress()):
-    """Export Alpha rifinito: usa la Roto SAM (_sam.mov) e genera <nome>_mask.mov accanto al video."""
+    """Export Alpha rifinito: genera <nome>_mask.mov accanto al video. ViTMatte parte dalla Roto SAM (_sam.mov),
+    MatAnyone-E dalla maschera del frame corrente."""
     yield from ui_run(
         engine, work, warmup, erode, dilate, keep_png, custom_mask, out_dir, sid,
         stabilize=stabilize, export_unfiltered=False, skip_existing=False,
-        prompt=prompt, thr=thr, gap_px=gap_px, require_sam=True,
+        prompt=prompt, thr=thr, gap_px=gap_px,
         mask_erode_px=mask_erode_px, mask_dilate_px=mask_dilate_px, mask_smooth_px=mask_smooth_px,
         progress=progress,
     )
@@ -6701,13 +6716,14 @@ def build_ui() -> gr.Blocks:
         batch_outs = [sid, batch_list_html, batch_run_btn, batch_clear_btn]
         drop_outs = [*load_outs, batch_list_html, batch_run_btn, batch_clear_btn, drop_box]
         progress_targets = [frame_img, preview]
+        mask_events = []   # eventi che cambiano clip, maschera o motore: poi si riallinea Esporta Alpha rifinito
         load_mask_in = [prompt, thr, sid, gap_px, mask_erode_px, mask_dilate_px, mask_smooth_px]
-        import_add_btn.click(ui_pick_and_load, load_mask_in, load_outs,
-                             show_progress="full", show_progress_on=progress_targets)
-        empty_pick_btn.click(ui_pick_and_load, load_mask_in, load_outs,
-                             show_progress="full", show_progress_on=progress_targets)
-        drop_btn.click(ui_receive_drop, [drop_box, *load_mask_in], drop_outs,
-                       show_progress="full", show_progress_on=progress_targets)
+        mask_events.append(import_add_btn.click(ui_pick_and_load, load_mask_in, load_outs,
+                             show_progress="full", show_progress_on=progress_targets))
+        mask_events.append(empty_pick_btn.click(ui_pick_and_load, load_mask_in, load_outs,
+                             show_progress="full", show_progress_on=progress_targets))
+        mask_events.append(drop_btn.click(ui_receive_drop, [drop_box, *load_mask_in], drop_outs,
+                       show_progress="full", show_progress_on=progress_targets))
         batch_add_files_btn.click(ui_batch_pick_files, sid, batch_outs, show_progress="hidden")
         batch_add_dir_btn.click(ui_batch_pick_dir, sid, batch_outs, show_progress="hidden")
         batch_clear_btn.click(ui_batch_clear, sid, [batch_list_html, batch_run_btn, batch_clear_btn],
@@ -6717,53 +6733,53 @@ def build_ui() -> gr.Blocks:
             [frame_img, preview, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
         )
-        frame_slider.release(
+        mask_events.append(frame_slider.release(
             ui_frame, [frame_slider, prompt, thr, sid, engine, work, warmup, erode, dilate],
             [frame_img, overlay_html, kf_data_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        jump_btn.click(
+        ))
+        mask_events.append(jump_btn.click(
             ui_jump_frame, [jump_box, prompt, thr, sid, engine, work, warmup, erode, dilate],
             [frame_slider, frame_img, overlay_html, kf_data_html],
             show_progress="hidden",
-        )
-        detect_btn.click(
+        ))
+        mask_events.append(detect_btn.click(
             ui_detect, [prompt, thr, sid, engine, work, warmup, erode, dilate],
             [frame_img, overlay_html, kf_data_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        prompt.submit(
+        ))
+        mask_events.append(prompt.submit(
             ui_detect, [prompt, thr, sid, engine, work, warmup, erode, dilate],
             [frame_img, overlay_html, kf_data_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        action_btn.click(ui_viewer_action, [action_box, sid], [frame_img, overlay_html, kf_data_html],
-                         show_progress="hidden")
-        undo_btn.click(ui_undo, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden")
-        redo_btn.click(ui_redo, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden")
-        reset_btn.click(ui_reset, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden")
+        ))
+        mask_events.append(action_btn.click(ui_viewer_action, [action_box, sid], [frame_img, overlay_html, kf_data_html],
+                         show_progress="hidden"))
+        mask_events.append(undo_btn.click(ui_undo, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden"))
+        mask_events.append(redo_btn.click(ui_redo, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden"))
+        mask_events.append(reset_btn.click(ui_reset, sid, [frame_img, overlay_html, kf_data_html], show_progress="hidden"))
         mask_adv_in = [gap_px, mask_erode_px, mask_dilate_px, mask_smooth_px,
                        sid, prompt, thr, engine, work, warmup, erode, dilate]
-        gap_px.release(
+        mask_events.append(gap_px.release(
             ui_mask_adv, mask_adv_in,
             [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        mask_erode_px.release(
+        ))
+        mask_events.append(mask_erode_px.release(
             ui_mask_adv, mask_adv_in,
             [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        mask_dilate_px.release(
+        ))
+        mask_events.append(mask_dilate_px.release(
             ui_mask_adv, mask_adv_in,
             [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
-        mask_smooth_px.release(
+        ))
+        mask_events.append(mask_smooth_px.release(
             ui_mask_adv, mask_adv_in,
             [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
+        ))
         refine_param_in = [sid, prompt, thr, engine, work, warmup, erode, dilate]
         tri_adapt.release(
             ui_trimap_params, refine_param_in + [tri_adapt], [frame_img, overlay_html],
@@ -6771,7 +6787,7 @@ def build_ui() -> gr.Blocks:
         )
         # visibilità Trimap (banda adattiva + pulsante vista) PRIMA del ridisegno, così una vista Trimap
         # non più valida torna a Mask prima che ui_refine_param_changed renda il frame
-        engine.change(
+        mask_events.append(engine.change(
             ui_trimap_visibility, [engine, sid], [trimap_box, view_mode], show_progress="hidden",
         ).then(
             ui_engine, engine, [work, engine_note],
@@ -6779,7 +6795,7 @@ def build_ui() -> gr.Blocks:
         ).then(
             ui_refine_param_changed, refine_param_in, [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
-        )
+        ))
         work.input(
             ui_refine_param_changed, refine_param_in, [frame_img, overlay_html],
             show_progress="full", show_progress_on=progress_targets,
@@ -6797,22 +6813,24 @@ def build_ui() -> gr.Blocks:
             show_progress="full", show_progress_on=progress_targets,
         )
         run_outs = [preview, refine_btn, frame_img, view_mode, overlay_html]
-        track_btn.click(
+        mask_events.append(track_btn.click(
             ui_track_sam,
             [sid, prompt, thr, gap_px, mask_erode_px, mask_dilate_px, mask_smooth_px],
             run_outs, show_progress="full", show_progress_on=progress_targets,
-        )
-        sam_btn.click(
+        ))
+        mask_events.append(sam_btn.click(
             ui_run_sam,
             [sid, prompt, thr, gap_px, mask_erode_px, mask_dilate_px, mask_smooth_px],
             run_outs, show_progress="full", show_progress_on=progress_targets,
-        )
-        refine_btn.click(
+        ))
+        mask_events.append(refine_btn.click(
             ui_run_refine,
             [engine, work, warmup, erode, dilate, sid,
              stabilize, prompt, thr, gap_px, mask_erode_px, mask_dilate_px, mask_smooth_px],
             run_outs, show_progress="full", show_progress_on=progress_targets,
-        )
+        ))
+        for ev in mask_events:
+            ev.then(ui_refine_btn, [engine, sid], refine_btn, concurrency_limit=None, show_progress="hidden")
         batch_run_btn.click(
             ui_run_batch,
             [prompt, thr, gap_px, engine, work, warmup, erode, dilate, stabilize, sid,

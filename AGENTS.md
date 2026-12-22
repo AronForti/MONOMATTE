@@ -89,6 +89,7 @@ Testi dell'interfaccia, note di rilascio, documentazione e messaggi ad Aron in *
 | `.venv\Scripts\python.exe tests\test_pytorch_condiviso.py` | modifiche a `tools\pytorch_condiviso.py` o alla pulizia in `install.ps1` |
 | `.venv\Scripts\python.exe tests\check_install_condivisa.py` | modifiche a `install.ps1`, all'installatore o all'avvio: installazione vera in una cartella temporanea con PyTorch e ffmpeg del PC, avvio, disinstallazione (porta 7899, qualche minuto) |
 | `.venv\Scripts\python.exe tests\test_benvenuto_modelli.py` | modifiche alla finestra «Scegli i modelli» (porte 7898/9238) |
+| `.venv\Scripts\python.exe tests\test_matanyone_senza_roto.py` | modifiche allo sblocco di *Esporta Alpha rifinito* (`_step2_updates`, eventi in `build_ui`): export veri e pagina in Edge headless, cartelle temporanee proprie |
 | `.venv\Scripts\python.exe tests\test_ffmpeg_lookup.py` | modifiche alla ricerca di ffmpeg in `video_io.py` |
 | `.venv\Scripts\python.exe tests\make_readme_screenshots.py` | rigenera gli screenshot del README dopo cambi all'interfaccia (copia di prova temporanea in `D:\MONOMATTE`; le immagini da riprese di clienti vanno in `tests\out\readme_shots\da_approvare`, in `docs\img` solo con l'OK di Aron) |
 | `.venv\Scripts\python.exe tests\test_check_sensitive.py` | modifiche a `tools/check_sensitive.py` |
