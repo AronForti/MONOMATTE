@@ -6,6 +6,8 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 
 ## [Non rilasciato]
 
+## [0.3.0] - 2026-12-22
+
 ### Novità
 - Clic destro sul numero per aggiungere e togliere punti solo a quell'oggetto, anche cambiando fotogramma.
 
