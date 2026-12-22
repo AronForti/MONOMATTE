@@ -1,4 +1,4 @@
-"""Disegna l'icona di MONOMATTE.exe (launcher/MONOMATTE.ico): quadrato nero, «M» bianca, punto verde come
+"""Disegna l'icona di MONOMATTE.exe, della finestra e della scheda del browser (monomatte/MONOMATTE.ico): quadrato nero, «M» bianca, punto verde come
 nell'intestazione dell'app. Serve PIL (c'è nel .venv). Uso: .venv\\Scripts\\python.exe tools\\make_icon.py"""
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "launcher" / "MONOMATTE.ico"
+OUT = ROOT / "monomatte" / "MONOMATTE.ico"
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 GREEN = (117, 243, 72, 255)          # var(--mg-green) dell'interfaccia
 
@@ -39,7 +39,6 @@ def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     frames = [big.resize((n, n), Image.LANCZOS) for n in SIZES]
     frames[-1].save(OUT, format="ICO", sizes=[(n, n) for n in SIZES], append_images=frames[:-1])
-    big.resize((256, 256), Image.LANCZOS).save(OUT.with_suffix(".png"))
     print(f"{OUT} ({OUT.stat().st_size} byte, {len(SIZES)} formati)")
     return 0
 

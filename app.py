@@ -6897,6 +6897,7 @@ def start_server(base: int, inbrowser: bool, prevent_thread_lock: bool) -> tuple
     demo.launch(server_name="127.0.0.1", server_port=port, inbrowser=inbrowser,
                 prevent_thread_lock=prevent_thread_lock,
                 theme=build_theme(), css=CSS, head=DARK_HEAD, js=VIEWER_ZOOM_JS,
+                favicon_path=str(ROOT / "monomatte" / "MONOMATTE.ico"),
                 allowed_paths=[CFG["output_dir"], str(ROOT / "output")], show_error=True, footer_links=[])
     return demo, url + "/"
 

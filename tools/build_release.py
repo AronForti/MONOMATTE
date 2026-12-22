@@ -39,7 +39,7 @@ TOP = "MONOMATTE"
 INCLUDE = [
     "app.py", "cli.py", "stabilizza.py", "requirements.txt", "install.ps1", "MONOMATTE.exe",
     "README.md", "CHANGELOG.md", "LICENSE",
-    "monomatte/*.py", "tools/apply_update.py", "tools/pytorch_condiviso.py", "docs/*.md",
+    "monomatte/*.py", "monomatte/MONOMATTE.ico", "tools/apply_update.py", "tools/pytorch_condiviso.py", "docs/*.md",
 ]
 REQUIRED = [
     "app.py", "monomatte/__init__.py", "monomatte/updater.py", "tools/apply_update.py",

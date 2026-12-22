@@ -23,6 +23,8 @@ from pathlib import Path
 from . import __version__
 from .config import CFG, ROOT
 
+ICON = ROOT / "monomatte" / "MONOMATTE.ico"      # la stessa di MONOMATTE.exe (tools/make_icon.py)
+
 STEPS = [
     ("torch", "Carico PyTorch"),
     ("gpu", "Controllo la scheda grafica"),
@@ -352,7 +354,17 @@ def _since_process_start() -> float:
         return 0.0
 
 
+def _own_taskbar_identity() -> None:
+    """Senza, la barra delle applicazioni tratta la finestra come una delle tante di python.exe."""
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AronForti.MONOMATTE")
+    except Exception:  # noqa: BLE001 - solo estetica
+        pass
+
+
 def _run_desktop(webview, base: int, initial_paths: list[str]) -> int:
+    _own_taskbar_identity()
     first = {"current": 0, "details": {}}
     win = webview.create_window(
         "MONOMATTE", html=splash_html(first), width=1560, height=920, min_size=(1100, 720),
@@ -402,7 +414,7 @@ def _run_desktop(webview, base: int, initial_paths: list[str]) -> int:
 
     progress.start()
     threading.Thread(target=_load, daemon=True, name="avvio").start()
-    webview.start(gui="edgechromium")
+    webview.start(gui="edgechromium", icon=str(ICON))
     closed.set()
 
     if result.get("error"):

@@ -40,6 +40,33 @@ PROBE = """(() => {
 })()"""
 
 
+def window_icon(win) -> dict:
+    """Icona vera della finestra (WM_GETICON) confrontata con quella del file, e identità nella barra."""
+    import ctypes
+    from System import Func, Type
+    from System.Drawing import Icon
+    from monomatte.avvio import ICON
+    res: dict = {}
+
+    def pixels(icon):
+        b = icon.ToBitmap()
+        return [b.GetPixel(x, y).ToArgb() for x in range(b.Width) for y in range(b.Height)]
+
+    def read():
+        from System import IntPtr
+        send = ctypes.windll.user32.SendMessageW
+        send.restype, send.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_size_t]
+        h = send(win.native.Handle.ToInt64(), 0x7F, 1, 0)      # WM_GETICON, ICON_BIG: quella della barra
+        got = Icon.FromHandle(IntPtr(h))
+        got.ToBitmap().Save(str(OUT / "icona_finestra.png"))
+        ref = Icon(str(ICON), got.Width, got.Height)
+        res["uguale"] = pixels(got) == pixels(Icon.FromHandle(ref.Handle))
+    win.native.Invoke(Func[Type](read))
+    aumid = ctypes.c_wchar_p()
+    ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(aumid))
+    return {**res, "id": aumid.value}
+
+
 def spy(scenario: str) -> None:
     """Esegue app.py come programma con un osservatore agganciato alla finestra."""
     t0 = time.perf_counter()
@@ -92,6 +119,14 @@ def spy(scenario: str) -> None:
                 clear_at = clear_at or time.perf_counter()
                 loaded = [s.active.path for s in list(app.SESSIONS.values()) if s.active and s.proxy is not None]
                 if loaded or time.perf_counter() - clear_at > 40:
+                    try:
+                        note(event="icona", **window_icon(win))
+                    except Exception as e:  # noqa: BLE001
+                        note(event="icona", errore=repr(e)[:300])
+                    from urllib.request import urlopen
+                    from monomatte.avvio import ICON
+                    with urlopen(f"http://127.0.0.1:{PORT}/favicon.ico") as r:
+                        note(event="favicon", uguale=r.read() == ICON.read_bytes())
                     note(event="video", percorsi=loaded, dialoghi=app.WINDOW is win)
                     break
             time.sleep(0.05)
@@ -165,6 +200,10 @@ def main() -> int:
           clear and clear["btn"] == "libero" and not clear["inert"])
     check("il video passato all'avvio si carica; finestre di scelta file collegate",
           [Path(p) for p in video.get("percorsi", [])] == [VIDEO] and video.get("dialoghi"), str(video))
+    icon = next((r for r in rows if r["event"] == "icona"), {})
+    check("la finestra ha l'icona di MONOMATTE e un'identità propria nella barra delle applicazioni",
+          icon.get("uguale") and icon.get("id") == "AronForti.MONOMATTE", str(icon))
+    check("la scheda del browser ha la stessa icona", any(r["event"] == "favicon" and r["uguale"] for r in rows))
     check("chiusura normale: codice 0, porta libera", code == 0 and PORT not in listening_ports(), f"exit={code}")
 
     code, out, rows, _ = run("chiusura")

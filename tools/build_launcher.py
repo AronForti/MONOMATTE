@@ -69,7 +69,7 @@ def build(out: Path, version: str, payload: Path | None = None) -> Path:
             f'[assembly: AssemblyFileVersion("{num}")]\n'
             f'[assembly: AssemblyInformationalVersion("{version}")]\n', encoding="utf-8")
         cmd = [str(csc), "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001",
-               "/warnaserror-", f"/out:{out}", f"/win32icon:{SRC / 'MONOMATTE.ico'}",
+               "/warnaserror-", f"/out:{out}", f"/win32icon:{ROOT / 'monomatte' / 'MONOMATTE.ico'}",
                f"/win32manifest:{SRC / 'app.manifest'}"] + [f"/r:{r}" for r in REFS]
         if payload is not None:
             payload = Path(payload).resolve()
