@@ -12,6 +12,7 @@ Numeri di versione: `x.Y.0` porta novità, `x.y.Z` solo correzioni.
 ### Miglioramenti
 - Ripetendo **Rileva** con lo stesso testo aggiorni i contorni degli oggetti attivi in un nuovo keyframe senza moltiplicare i numeri. Puoi annullare con Ctrl+Z.
 - Anteprima più nitida anche scorrendo la timeline. Per le clip UHD si passa da 720p a 1080p senza ulteriore compressione con perdita. I file temporanei del video occupano 2,25 volte lo spazio precedente.
+- I dati del video in **01 // Import** hanno gli stessi margini degli altri riquadri.
 
 ## [0.2.0] - 2026-12-21
 

@@ -5342,6 +5342,10 @@ html, body {
     border: none !important;
     min-height: 0 !important;
 }
+/* Gradio lascia il block_padding sul contenitore interno anche con padding=False */
+#hm-import-info .html-container {
+    padding: 0 !important;
+}
 #hm-import-info:not(:has(.hm-meta-grid)) {
     display: none !important;
 }
@@ -5349,7 +5353,6 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    margin-top: 2px;
 }
 .hm-meta-pair {
     display: grid;
